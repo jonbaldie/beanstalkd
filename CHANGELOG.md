@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.13] - 2026-11-29
+
+### Fixed
+- WAL replay now rejects records that change an existing job's body size,
+  closing a heap-buffer overflow (#107). `patches/replay-body-size.patch`
+  checks the immutable size before updating job metadata in both replay
+  readers, including short records. `ct-tests/replay-body-size.c` covers
+  v5/v7 full and short records.
+- WAL replay after a restart with a smaller `max-job-size` (`-z`) now skips
+  the oversized framed record and replays later jobs in the same binlog
+  instead of stopping the file (#112). `patches/replay-max-job-size.patch`
+  skips exactly the stored body size without allocating the body; the job
+  is still not created. `ct-tests/replay-max-job-size.c` covers legal jobs
+  after the oversized record, and the `verify-wal-replay` CBMC harness
+  asserts skip-without-allocation.
+- The Dockerfile build stage now upgrades packages (`apk upgrade
+  --no-cache`), so its zlib reaches 1.4-r0 like the runtime stage, and
+  `test.sh` `zlib_fixed` fails if the installed zlib is below 1.4-r0 (#109,
+  #111). See `docs/security/zlib-1.4-applicability.md` for the per-fix
+  applicability evidence.
+
+### Changed
+- WAL persistence integration tests 15-18 share one conformance seam
+  through `tests/persistence.py` over the shared protocol client, with
+  structured job/restart/field diffs (#74, #110).
+- Added a CBMC formal verification skill for WAL replay size acceptance
+  and rejection (`verify-wal-replay`, #106). No daemon behaviour changed
+  by this entry alone.
+
 ## [1.0.12] - 2026-11-08
 
 ### Changed
