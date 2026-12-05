@@ -8,7 +8,7 @@ Date: 2026-12-05
 - Image: locally built from the repo `Dockerfile` (pinned upstream v1.13 source, checksum-verified; Alpine packages resolved at build time — the project has no dependency lockfile, so the frozen-install rule has no lockfile to apply). `stats` reported `version: "1.13"`, image user `beanstalk`, exposed port `11300`.
 - Each journey used fresh, labelled containers on ephemeral loopback ports (`127.0.0.1::11300`, port re-queried after `docker restart`). The persistence journey used a fresh named volume at `/data` with `beanstalkd -b /data -f 0`.
 - Driver: raw TCP socket clients speaking the beanstalkd text protocol. Each transcript line names the client (`A-producer`, `B-worker`, …) and shows the command sent and the reply received; bodies are shown as bytes and by SHA-256 prefix. The driver registered every container, volume and image before creation and removed them in `finally`.
-- Temporary scripts, fixtures and logs were kept for the whole run in one scratch directory created with `mktemp -d "$TMPDIR/et.XXXXXX"`. Nothing was written outside that directory during exploration. The published copies below are the shipped evidence, not temp files. No misplaced file occurred, so there is no deviation to document or rerun.
+- Temporary scripts, fixtures and logs were kept for the whole run in one scratch directory created with `mktemp -d "$TMPDIR/et.XXXXXX"`. Nothing was written outside that directory during exploration. The published copies below are the shipped evidence, not temp files. One deviation occurred in the later review step (see below); exploration itself had none.
 
 ## Journeys exercised
 
@@ -81,6 +81,19 @@ Before concluding, open and closed issues were listed and searched (`reserve`, `
 - True simultaneous reserve races (two workers sending at the same instant) — Journey 3 ran the competing reserves sequentially, which proves mutual exclusion but not race behaviour under contention.
 - Job sizes at the limit with persistence, custom `-z`/`-s` sizes, IPv6 and remote networks, and Docker image packaging checks beyond build/user/port — covered by prior passes and `test.sh`; not repeated.
 - Limitations: single host (OrbStack, aarch64), one-second resolution on `age`/`time-left`, and no instrumented (ASan/UBSan) build this pass.
+
+## Deviation (review step) and correction
+
+During the independent-review step a transient comment file was written to
+`/tmp/review115.md` (outside the scratch dir) and passed via
+`--body-file` to `gh pr comment` on PR #115. That file was removed immediately
+after the comment was posted (verified absent). The file was review input, not
+exploration evidence, and no journey result depends on it. Before claiming
+completion the affected review checks were rerun entirely inside a fresh
+scratch dir (`mktemp -d "$TMPDIR/et.XXXXXX"`): tips, evidence existence and
+claim spot-checks, issue-search (no issue filed 2026-12-05), and Docker
+directory emptiness all matched the published report. The scratch dir was
+then removed. The landed report text above is corrected to match.
 
 ## Cleanup
 
