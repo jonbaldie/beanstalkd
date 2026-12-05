@@ -1,15 +1,15 @@
-PREFIX et-delay-47eae92b IMAGE et-delay-47eae92b:local
+PREFIX et-delay-539b59ba IMAGE et-delay-539b59ba:local
 BUILD ok
-$ docker volume create --label exploration=et-delay-47eae92b et-delay-47eae92b-d-data exit 0
-et-delay-47eae92b-d-data
-$ docker run -d --name et-delay-47eae92b-d --label exploration=et-delay-47eae92b -p 127.0.0.1::11300 -v et-delay-47eae92b-d-data:/data et-delay-47eae92b:local beanstalkd -b /data -f 0 exit 0
-545b44c26782b010d452f113316bb9b2c183548b73bae63fc59adc513fb4b8d9
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-delay-47eae92b-d exit 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32790"}]}
-[A] connected 32790
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-delay-47eae92b-d exit 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32790"}]}
-[B] connected 32790
+$ docker volume create --label exploration=et-delay-539b59ba et-delay-539b59ba-d-data exit 0
+et-delay-539b59ba-d-data
+$ docker run -d --name et-delay-539b59ba-d --label exploration=et-delay-539b59ba -p 127.0.0.1::11300 -v et-delay-539b59ba-d-data:/data et-delay-539b59ba:local beanstalkd -b /data -f 0 exit 0
+16860825b82b05800fc588b353a96c1c5c932f0c281eb07e680999a635b3420c
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-delay-539b59ba-d exit 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32794"}]}
+[A] connected 32794
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-delay-539b59ba-d exit 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32794"}]}
+[B] connected 32794
 [A] > 'use main'
 [A] < b'USING main'
 [B] > 'watch main'
@@ -27,11 +27,11 @@ BEFORE wait2 state=delayed delay=10 time-left=9 age=0
 [A] < b'OK 147' body=b'---\nid: 1\ntube: "main"\nstate: delayed\npri: 20\nage: 2\ndelay: 10\nttr: 30\ntime-left: 7\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
 [A] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '10', 'ttr': '30', 'time-left': '7', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
 BEFORE restart (after 2s) state=delayed delay=10 time-left=7 age=2 EXPECT time-left ~8
-$ docker restart -t 3 et-delay-47eae92b-d exit 0
-et-delay-47eae92b-d
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-delay-47eae92b-d exit 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32791"}]}
-[A2] connected 32791
+$ docker restart -t 3 et-delay-539b59ba-d exit 0
+et-delay-539b59ba-d
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-delay-539b59ba-d exit 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32795"}]}
+[A2] connected 32795
 [A2] > 'use main'
 [A2] < b'USING main'
 [A2] > 'stats-job 1'
@@ -59,20 +59,16 @@ poll 2 state=delayed time-left=3
 [A2] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '7', 'delay': '10', 'ttr': '30', 'time-left': '2', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
 poll 3 state=delayed time-left=2
 [A2] > 'stats-job 1'
-[A2] < b'OK 147' body=b'---\nid: 1\ntube: "main"\nstate: delayed\npri: 20\nage: 8\ndelay: 10\nttr: 30\ntime-left: 1\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
-[A2] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '8', 'delay': '10', 'ttr': '30', 'time-left': '1', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
-poll 4 state=delayed time-left=1
-[A2] > 'stats-job 1'
 [A2] < b'OK 147' body=b'---\nid: 1\ntube: "main"\nstate: delayed\npri: 20\nage: 9\ndelay: 10\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
 [A2] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '9', 'delay': '10', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
-poll 5 state=delayed time-left=0
+poll 4 state=delayed time-left=0
 [A2] > 'stats-job 1'
-[A2] < b'OK 146' body=b'---\nid: 1\ntube: "main"\nstate: ready\npri: 20\nage: 11\ndelay: 10\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
-[A2] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '20', 'age': '11', 'delay': '10', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
-poll 6 state=ready time-left=0
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-delay-47eae92b-d exit 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32791"}]}
-[B2] connected 32791
+[A2] < b'OK 146' body=b'---\nid: 1\ntube: "main"\nstate: ready\npri: 20\nage: 10\ndelay: 10\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+[A2] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '20', 'age': '10', 'delay': '10', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+poll 5 state=ready time-left=0
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-delay-539b59ba-d exit 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32795"}]}
+[B2] connected 32795
 [B2] > 'watch main'
 [B2] < b'WATCHING 2'
 [B2] > 'ignore default'
@@ -87,17 +83,18 @@ reserve-job jr RESERVED 2 13 body=b'reserved-body'
 [A2] < b'OK 147' body=b'---\nid: 2\ntube: "main"\nstate: reserved\npri: 5\nage: 0\ndelay: 0\nttr: 30\ntime-left: 29\nfile: 2\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
 [A2] stats-job 2 {'id': '2', 'tube': '"main"', 'state': 'reserved', 'pri': '5', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '29', 'file': '2', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
 jr before restart reserved reserves=1 state=reserved
-$ docker restart -t 3 et-delay-47eae92b-d exit 0
-et-delay-47eae92b-d
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-delay-47eae92b-d exit 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32792"}]}
-[A3] connected 32792
+$ docker restart -t 3 et-delay-539b59ba-d exit 0
+et-delay-539b59ba-d
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-delay-539b59ba-d exit 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32796"}]}
+[A3] connected 32796
 [A3] > 'use main'
 [A3] < b'USING main'
 [A3] > 'stats-job 2'
 [A3] < b'OK 143' body=b'---\nid: 2\ntube: "main"\nstate: ready\npri: 5\nage: 0\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 2\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
 [A3] stats-job 2 {'id': '2', 'tube': '"main"', 'state': 'ready', 'pri': '5', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '2', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
 jr AFTER restart reserves=0 state=ready timeouts=0 EXPECT known: reserves 0 per #70 note
+jr transition asserted: reserved/reserves=1 -> ready/reserves=0
 replay done
 CLEANUP done
 CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES

@@ -1,14 +1,30 @@
 == cleanup verification 2026-12-05 retry ==
--- fixed-journeys prefix et-20261205-retry --
-containers exit=0
-volumes exit=0
-et-20261205-retry
-images exit=0
+-- build tag recorded in build.log: et-20261205-retry:local --
+-- fixed-journeys prefix et-20261205-retry (pre-removal snapshot) --
+containers:
+volumes:
+images:
 -- replay prefixes present in transcripts --
-replay_delayed.txt:et-delay-47eae92b
-replay_pause_touch.txt:et-pause-25e5f947
-== journeys docker filters ==
-== replay_delayed docker filters ==
-== replay_pause_touch docker filters ==
+/Users/jonathanbaldie/.fleet/events/scratch/a7f027ed1f38d05662eb869808e88835a5a113361cd883e65616f06101898a76/et.B2p2UJ/replay_delayed.txt:et-delay-539b59ba
+/Users/jonathanbaldie/.fleet/events/scratch/a7f027ed1f38d05662eb869808e88835a5a113361cd883e65616f06101898a76/et.B2p2UJ/replay_pause_touch.txt:et-pause-25e5f947
+-- name grep (all containers/volumes) --
 no matching containers (grep empty)
 no matching volumes (grep empty)
+no matching images (grep empty)
+== FINAL post-removal state (round-2 fix capture, tag removal verified) ==
+containers (label filter):
+(end)
+volumes (label filter):
+(end)
+images (label filter):
+(end)
+direct tag lookup:
+[]
+inspect exit=0 (nonzero=tag absent, as expected)
+replay prefixes (label filters):
+prefix et-delay-539b59ba containers:
+prefix et-delay-539b59ba volumes:
+prefix et-delay-539b59ba images:
+prefix et-pause-25e5f947 containers:
+prefix et-pause-25e5f947 volumes:
+prefix et-pause-25e5f947 images:
