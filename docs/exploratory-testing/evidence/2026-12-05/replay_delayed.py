@@ -86,8 +86,9 @@ try:
     # controls: buried+kicked job reserves preserved, TTR job reserves preserved
     b=connect(name,"B2"); b.cmd("watch main"); b.cmd("ignore default")
     print("--- reserved counters ---")
-    a.s.sendall(b"put 5 0 30 12\r\nreserved-body\r\n"); print(a.resp(),flush=True); jr=2
-    # Actually jd may be id 1, new job id 2? check via list?
+    a.s.sendall(b"put 5 0 30 13\r\nreserved-body\r\n"); put_ok=a.resp()[0]; print(put_ok,flush=True)
+    assert put_ok.startswith("INSERTED"), put_ok
+    jr=int(put_ok.split()[1])
     # reserve jr via B
     r,body=b.cmd(f"reserve-job {jr}"); print(f"reserve-job jr {r} body={body}")
     sj=a.stats_job(jr); print(f"jr before restart reserved reserves={sj.get('reserves')} state={sj.get('state')}")

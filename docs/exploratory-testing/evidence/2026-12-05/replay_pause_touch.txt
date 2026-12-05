@@ -1,10 +1,10 @@
-et-pause-3b99cae3 et-pause-3b99cae3:local
-$ docker run -d --name et-pause-3b99cae3-d --label exploration=et-pause-3b99cae3 -p 127.0.0.1::11300 et-pause-3b99cae3:local beanstalkd exit 0
-ab8b58c15a7b778f7bee7452a1e54f9532dddb428feb4ede57e61f098eac63cf
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-pause-3b99cae3-d exit 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32777"}]}
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-pause-3b99cae3-d exit 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32777"}]}
+et-pause-25e5f947 et-pause-25e5f947:local
+$ docker run -d --name et-pause-25e5f947-d --label exploration=et-pause-25e5f947 -p 127.0.0.1::11300 et-pause-25e5f947:local beanstalkd exit 0
+0d32c70c8d05bfc91676550a7dd206050b55ae95b5e1fb86ea9c2eb9b849a2d5
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-pause-25e5f947-d exit 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32789"}]}
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-pause-25e5f947-d exit 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32789"}]}
 [A] > 'use email'
 [A] < b'USING email'
 [A] < b'INSERTED 1'

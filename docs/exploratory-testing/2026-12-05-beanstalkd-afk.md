@@ -33,7 +33,7 @@ Observed (persistent, `-b /data -f 0`, `use main`):
 
 - Before the first restart: the ready job was reservable with `pri: 7, reserves: 1, releases: 1`; the delayed job (`delay: 3`) was `delayed` with `time-left: 1`; the released-with-delay job was `delayed` with `pri: 33, releases: 1`; the buried job was `buried` with `pri: 44, buries: 1`; the TTR-expired job was `ready` with `reserves: 1, timeouts: 1`; the buried-then-kicked job was `ready` with `buries: 1, kicks: 1`; the in-flight job was `reserved` with `reserves: 1, time-left: 29`.
 - After the first restart: all states were present with the same priorities and (except the in-flight job, see candidates below) the same counters. The buried job was still buried; the TTR job still had `timeouts: 1`. White-box snapshot diffs for the second restart found no counter drift.
-- After the second restart and a drain (kick the buried job, then reserve and delete all seven jobs), every body matched what was put.
+- After the second restart and a drain (kick the buried job, then reserve and delete all seven jobs), every body matched what was put. The rerun (below, driver fault 3) recorded `drained total=7 expected=7`, with each drained body printed beside its job id.
 
 A focused delayed-job replay (10 s delay, 2 s wait, restart) showed `time-left: 7` before and `time-left: 7` after the restart, counting down to `ready` — the remaining delay is preserved, not reset. See the replay evidence below.
 
@@ -43,13 +43,13 @@ Goal: only the reserving worker can `delete`/`release`/`bury`/`touch` a reserved
 
 Observed:
 
-- Worker B reserved the job. `delete`, `release`, `bury`, `touch` and `kick-job` from workers A and C each returned `NOT_FOUND`; `stats-job` still showed `state: reserved`. After the 2 s TTR expired, worker C reserved the same job (`RESERVED 1 9`); worker B's subsequent `delete` returned `NOT_FOUND`; worker C's `delete` returned `DELETED`.
+- Worker B reserved the job. `delete`, `release`, `bury`/`touch` from workers A and C, and `kick-job` from worker C, each returned `NOT_FOUND`; `stats-job` still showed `state: reserved`. After the 2 s TTR expired, worker C reserved the same job (`RESERVED 1 9`); worker B's subsequent `delete` returned `NOT_FOUND`; worker C's `delete` returned `DELETED`.
 - Worker B reserved a new job and disconnected; worker D reserved the same job immediately (no TTR wait) and deleted it.
 - For a single race job, worker C got `RESERVED`, worker D got `TIMED_OUT` — exactly one success. Three same-priority jobs were reserved in insertion order.
 
 A short supplementary replay confirmed the operator path the main journeys only touched: `pause-tube email 30` returned `PAUSED`, the worker's `reserve-with-timeout 0` returned `TIMED_OUT`, `stats-tube` showed `pause: 30`; `pause-tube email 0` unpaused it and the worker reserved the job; `touch` returned `TOUCHED` and kept the reservation alive past the original TTR.
 
-Evidence: [journeys.py](evidence/2026-12-05/journeys.py) and [transcript.txt](evidence/2026-12-05/transcript.txt) (three journeys, `CANDIDATES total=0`); [replay_delayed.py](evidence/2026-12-05/replay_delayed.py) / [replay_delayed.txt](evidence/2026-12-05/replay_delayed.txt); [replay_pause_touch.py](evidence/2026-12-05/replay_pause_touch.py) / [replay_pause_touch.txt](evidence/2026-12-05/replay_pause_touch.txt).
+Evidence: [journeys.py](evidence/2026-12-05/journeys.py) and [transcript.txt](evidence/2026-12-05/transcript.txt) (three journeys, `CANDIDATES total=0`, `drained total=7 expected=7`); [replay_delayed.py](evidence/2026-12-05/replay_delayed.py) / [replay_delayed.txt](evidence/2026-12-05/replay_delayed.txt); [replay_pause_touch.py](evidence/2026-12-05/replay_pause_touch.py) / [replay_pause_touch.txt](evidence/2026-12-05/replay_pause_touch.txt); [cleanup.txt](evidence/2026-12-05/cleanup.txt); [reviewer-fail-2026-12-05.txt](evidence/2026-12-05/reviewer-fail-2026-12-05.txt) (Codex FAIL output, preserved diagnostics).
 
 ## Confirmed bugs
 
@@ -73,6 +73,7 @@ Before concluding, open and closed issues were listed and searched (`reserve`, `
 
 - The first Journey-2 attempt asserted the second reserve would return the second job; a released job with a lower priority value was correctly returned first. The driver was changed to target jobs with `reserve-job` and the journeys were replayed from fresh state; the replay passed (`CANDIDATES total=0`). The failed transcript was overwritten by the passing replay (same file), so only this description is preserved here.
 - The delayed replay's second phase used a wrong body length (12 for a 13-byte body) and got `EXPECTED_CRLF`; it stopped before the reserved-counter check. The delayed phase had already passed before that line; the reserved-counter question is answered by Journey 2 instead. The pause/touch replay passed on its first run.
+- Independent (Codex) review on the merged tree found a third driver fault: in the original Journey-2 drain the drain client B3 never issued `watch main` after the second restart, so the drain reserved zero jobs, yet the driver still printed `PASS JOURNEY 2` (published transcript `drain TIMED_OUT` then `PASS`). The snapshot assertions before the drain were unaffected, but the claim that all seven bodies were rechecked after the drain was unproven. The report's line about `kick-job` from both A and C was likewise overstated (`kick-job` was only sent by C). Fix: the drain client now watches `main` and ignores `default` before draining, the driver logs `drained total=N expected=7` and records a candidate unless N is 7, and the delayed replay's second half now uses the correct 13-byte body and asserts the `RESERVED` transition (`reserves 1` before, `reserves 0` after restart — the #70 known case). All journeys and both replays were rerun from fresh state and now pass with a proven 7/7 drain (see new evidence). The superseded same-session PASS+NOTES comments (PR #115, PR #116) do not count as the independent verdict; the Codex verdict stands as FAIL until the rerun passes a fresh independent check.
 
 ## Blocked and unexplored areas
 
@@ -97,13 +98,19 @@ then removed. The landed report text above is corrected to match.
 
 ## Cleanup
 
-All drivers removed their containers, volumes and images in `finally` and verified absence by label (`docker container ls -a --filter label=exploration=<prefix>` and the volume/image equivalents returned empty). Docker build cache was left in place as shared state. See appended effect checks below.
+All drivers removed their containers, volumes and images in `finally` and verified absence by label (`docker container ls -a --filter label=exploration=<prefix>` and the volume/image equivalents returned empty). Docker build cache was left in place as shared state. The rerun captured this explicitly in [cleanup.txt](evidence/2026-12-05/cleanup.txt) (label-filtered container/volume/image listings empty, plus a grep over all container/volume names empty). The independent reviewer could not verify the Docker state because its sandbox denied the OrbStack socket; the parent session with socket access captured the empty listings. See appended effect checks below.
 
 ## Effect checks
 
+The rerun/full-journeys script prints its own cleanup verification in each transcript (`CLEANUP done` plus empty label-filtered listings), and the consolidated rerun listings are in [cleanup.txt](evidence/2026-12-05/cleanup.txt):
+
 ```text
-$ docker container ls -a --filter label=exploration=et-20261205
-CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
-$ docker volume ls --filter label=exploration=et-20261205
-DRIVER    VOLUME NAME
+$ docker container ls -a --filter label=exploration=et-20261205-retry
+(empty)
+$ docker volume ls --filter label=exploration=et-20261205-retry
+(empty)
+$ docker image ls --filter label=exploration=et-20261205-retry
+(empty, after the retry image was removed)
+$ docker ... ls | grep -E "et-20261205|et-delay|et-pause"
+no matching containers / no matching volumes (grep empty)
 ```

@@ -1,9 +1,9 @@
-PREFIX=et-20261205-d256cac5 IMAGE=et-20261205-d256cac5:local
+PREFIX=et-20261205-9b07b47d IMAGE=et-20261205-9b07b47d:local
 REPO=/Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd commit=9610224
 BUILD ok
-$ docker image inspect --format {{.Config.User}} {{json .Config.ExposedPorts}} et-20261205-d256cac5:local exit= 0
+$ docker image inspect --format {{.Config.User}} {{json .Config.ExposedPorts}} et-20261205-9b07b47d:local exit= 0
 beanstalk {"11300/tcp":{}}
-$ docker run --rm et-20261205-d256cac5:local beanstalkd -h exit= 0
+$ docker run --rm et-20261205-9b07b47d:local beanstalkd -h exit= 0
 STDERR: Use: beanstalkd [OPTIONS]
 
 Options:
@@ -22,17 +22,17 @@ Options:
  -V       increase verbosity
  -h       show this help
 === JOURNEY 1: tube inspection, peek/stats/list, ordering ===
-$ docker run -d --name et-20261205-d256cac5-j1 --label exploration=et-20261205-d256cac5 -p 127.0.0.1::11300 et-20261205-d256cac5:local beanstalkd exit= 0
-25575f05e1a6cebc9027c06d921ab243039649f927ed740995d18bed2c9dece2
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j1 exit= 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32770"}]}
-[A-producer] A-producer connected port=32770
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j1 exit= 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32770"}]}
-[B-worker] B-worker connected port=32770
+$ docker run -d --name et-20261205-9b07b47d-j1 --label exploration=et-20261205-9b07b47d -p 127.0.0.1::11300 et-20261205-9b07b47d:local beanstalkd exit= 0
+fdce9e9e7a2d48174bd5c0edbdaea618d8c9e7de97a8d96b30d860bf9cd82462
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-9b07b47d-j1 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32782"}]}
+[A-producer] A-producer connected port=32782
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-9b07b47d-j1 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32782"}]}
+[B-worker] B-worker connected port=32782
 [A-producer] > 'stats'
-[A-producer] < OK 987 sha256=aa18b9324aaa len=987 body=b'---\ncurrent-jobs-urgent: 0\ncurrent-jobs-ready: 0\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 0\ncmd-peek: 0\ncmd-peek-ready: 0\ncmd-peek-delayed: 0\ncmd-peek-buried: 0\ncmd-reserve: 0\ncmd-reserve-with-timeout: 0\ncmd-delete: 0\ncmd-release: 0\ncmd-use: 0\ncmd-watch: 0\ncmd-ignore: 0\ncmd-bury: 0\ncmd-kick: 0\ncmd-touch: 0\ncmd-stats: 1\ncmd-stats-job: 0\ncmd-stats-tube: 0\ncmd-list-tubes: 0\ncmd-list-tube-used: 0\ncmd-list-tubes-watched: 0\ncmd-pause-tube: 0\njob-timeouts: 0\ntotal-jobs: 0\nmax-job-size: 65535\ncurrent-tubes: 1\ncurrent-connections: 1\ncurrent-producers: 0\ncurrent-workers: 0\ncurrent-waiting: 0\ntotal-connections: 1\npid: 1\nversion: "1.13"\nrusage-utime: 0.006041\nrusage-stime: 0.002176\nuptime: 0\nbinlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\nbinlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: false\nid: 0de9f249169503dc\nhostname: "25575f05e1a6"\nos: "#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"\nplatform: "aarch64"\n'
-[A-producer] stats initial {'current-jobs-urgent': '0', 'current-jobs-ready': '0', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '0', 'cmd-peek': '0', 'cmd-peek-ready': '0', 'cmd-peek-delayed': '0', 'cmd-peek-buried': '0', 'cmd-reserve': '0', 'cmd-reserve-with-timeout': '0', 'cmd-delete': '0', 'cmd-release': '0', 'cmd-use': '0', 'cmd-watch': '0', 'cmd-ignore': '0', 'cmd-bury': '0', 'cmd-kick': '0', 'cmd-touch': '0', 'cmd-stats': '1', 'cmd-stats-job': '0', 'cmd-stats-tube': '0', 'cmd-list-tubes': '0', 'cmd-list-tube-used': '0', 'cmd-list-tubes-watched': '0', 'cmd-pause-tube': '0', 'job-timeouts': '0', 'total-jobs': '0', 'max-job-size': '65535', 'current-tubes': '1', 'current-connections': '1', 'current-producers': '0', 'current-workers': '0', 'current-waiting': '0', 'total-connections': '1', 'pid': '1', 'version': '"1.13"', 'rusage-utime': '0.006041', 'rusage-stime': '0.002176', 'uptime': '0', 'binlog-oldest-index': '0', 'binlog-current-index': '0', 'binlog-records-migrated': '0', 'binlog-records-written': '0', 'binlog-max-size': '10485760', 'draining': 'false', 'id': '0de9f249169503dc', 'hostname': '"25575f05e1a6"', 'os': '"#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"', 'platform': '"aarch64"'}
+[A-producer] < OK 987 sha256=6c9e8026a693 len=987 body=b'---\ncurrent-jobs-urgent: 0\ncurrent-jobs-ready: 0\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 0\ncmd-peek: 0\ncmd-peek-ready: 0\ncmd-peek-delayed: 0\ncmd-peek-buried: 0\ncmd-reserve: 0\ncmd-reserve-with-timeout: 0\ncmd-delete: 0\ncmd-release: 0\ncmd-use: 0\ncmd-watch: 0\ncmd-ignore: 0\ncmd-bury: 0\ncmd-kick: 0\ncmd-touch: 0\ncmd-stats: 1\ncmd-stats-job: 0\ncmd-stats-tube: 0\ncmd-list-tubes: 0\ncmd-list-tube-used: 0\ncmd-list-tubes-watched: 0\ncmd-pause-tube: 0\njob-timeouts: 0\ntotal-jobs: 0\nmax-job-size: 65535\ncurrent-tubes: 1\ncurrent-connections: 2\ncurrent-producers: 0\ncurrent-workers: 0\ncurrent-waiting: 0\ntotal-connections: 2\npid: 1\nversion: "1.13"\nrusage-utime: 0.005873\nrusage-stime: 0.002349\nuptime: 0\nbinlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\nbinlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: false\nid: 5c4d1d2cdf289827\nhostname: "fdce9e9e7a2d"\nos: "#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"\nplatform: "aarch64"\n'
+[A-producer] stats initial {'current-jobs-urgent': '0', 'current-jobs-ready': '0', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '0', 'cmd-peek': '0', 'cmd-peek-ready': '0', 'cmd-peek-delayed': '0', 'cmd-peek-buried': '0', 'cmd-reserve': '0', 'cmd-reserve-with-timeout': '0', 'cmd-delete': '0', 'cmd-release': '0', 'cmd-use': '0', 'cmd-watch': '0', 'cmd-ignore': '0', 'cmd-bury': '0', 'cmd-kick': '0', 'cmd-touch': '0', 'cmd-stats': '1', 'cmd-stats-job': '0', 'cmd-stats-tube': '0', 'cmd-list-tubes': '0', 'cmd-list-tube-used': '0', 'cmd-list-tubes-watched': '0', 'cmd-pause-tube': '0', 'job-timeouts': '0', 'total-jobs': '0', 'max-job-size': '65535', 'current-tubes': '1', 'current-connections': '2', 'current-producers': '0', 'current-workers': '0', 'current-waiting': '0', 'total-connections': '2', 'pid': '1', 'version': '"1.13"', 'rusage-utime': '0.005873', 'rusage-stime': '0.002349', 'uptime': '0', 'binlog-oldest-index': '0', 'binlog-current-index': '0', 'binlog-records-migrated': '0', 'binlog-records-written': '0', 'binlog-max-size': '10485760', 'draining': 'false', 'id': '5c4d1d2cdf289827', 'hostname': '"fdce9e9e7a2d"', 'os': '"#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"', 'platform': '"aarch64"'}
 J1 stats version="1.13" cmd_put=0
 [A-producer] > 'list-tubes'
 [A-producer] < OK 14 sha256=74e1d948114a len=14 body=b'---\n- default\n'
@@ -104,8 +104,8 @@ stats-tube alpha {'name': '"alpha"', 'current-jobs-urgent': '3', 'current-jobs-r
 [A-producer] < OK 264 sha256=0a0fce57b754 len=264 body=b'---\nname: "beta"\ncurrent-jobs-urgent: 1\ncurrent-jobs-ready: 1\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ntotal-jobs: 1\ncurrent-using: 0\ncurrent-watching: 0\ncurrent-waiting: 0\ncmd-delete: 0\ncmd-pause-tube: 0\npause: 0\npause-time-left: 0\n'
 [A-producer] stats-tube beta beta {'name': '"beta"', 'current-jobs-urgent': '1', 'current-jobs-ready': '1', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'total-jobs': '1', 'current-using': '0', 'current-watching': '0', 'current-waiting': '0', 'cmd-delete': '0', 'cmd-pause-tube': '0', 'pause': '0', 'pause-time-left': '0'}
 [A-producer] > 'stats'
-[A-producer] < OK 987 sha256=ed1f7883a206 len=987 body=b'---\ncurrent-jobs-urgent: 4\ncurrent-jobs-ready: 4\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 4\ncmd-peek: 0\ncmd-peek-ready: 2\ncmd-peek-delayed: 2\ncmd-peek-buried: 2\ncmd-reserve: 0\ncmd-reserve-with-timeout: 0\ncmd-delete: 0\ncmd-release: 0\ncmd-use: 9\ncmd-watch: 0\ncmd-ignore: 0\ncmd-bury: 0\ncmd-kick: 0\ncmd-touch: 0\ncmd-stats: 2\ncmd-stats-job: 1\ncmd-stats-tube: 2\ncmd-list-tubes: 1\ncmd-list-tube-used: 1\ncmd-list-tubes-watched: 0\ncmd-pause-tube: 0\njob-timeouts: 0\ntotal-jobs: 4\nmax-job-size: 65535\ncurrent-tubes: 3\ncurrent-connections: 2\ncurrent-producers: 1\ncurrent-workers: 0\ncurrent-waiting: 0\ntotal-connections: 2\npid: 1\nversion: "1.13"\nrusage-utime: 0.006341\nrusage-stime: 0.002176\nuptime: 0\nbinlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\nbinlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: false\nid: 0de9f249169503dc\nhostname: "25575f05e1a6"\nos: "#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"\nplatform: "aarch64"\n'
-[A-producer] stats after puts {'current-jobs-urgent': '4', 'current-jobs-ready': '4', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '4', 'cmd-peek': '0', 'cmd-peek-ready': '2', 'cmd-peek-delayed': '2', 'cmd-peek-buried': '2', 'cmd-reserve': '0', 'cmd-reserve-with-timeout': '0', 'cmd-delete': '0', 'cmd-release': '0', 'cmd-use': '9', 'cmd-watch': '0', 'cmd-ignore': '0', 'cmd-bury': '0', 'cmd-kick': '0', 'cmd-touch': '0', 'cmd-stats': '2', 'cmd-stats-job': '1', 'cmd-stats-tube': '2', 'cmd-list-tubes': '1', 'cmd-list-tube-used': '1', 'cmd-list-tubes-watched': '0', 'cmd-pause-tube': '0', 'job-timeouts': '0', 'total-jobs': '4', 'max-job-size': '65535', 'current-tubes': '3', 'current-connections': '2', 'current-producers': '1', 'current-workers': '0', 'current-waiting': '0', 'total-connections': '2', 'pid': '1', 'version': '"1.13"', 'rusage-utime': '0.006341', 'rusage-stime': '0.002176', 'uptime': '0', 'binlog-oldest-index': '0', 'binlog-current-index': '0', 'binlog-records-migrated': '0', 'binlog-records-written': '0', 'binlog-max-size': '10485760', 'draining': 'false', 'id': '0de9f249169503dc', 'hostname': '"25575f05e1a6"', 'os': '"#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"', 'platform': '"aarch64"'}
+[A-producer] < OK 987 sha256=58805f2bc16b len=987 body=b'---\ncurrent-jobs-urgent: 4\ncurrent-jobs-ready: 4\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 4\ncmd-peek: 0\ncmd-peek-ready: 2\ncmd-peek-delayed: 2\ncmd-peek-buried: 2\ncmd-reserve: 0\ncmd-reserve-with-timeout: 0\ncmd-delete: 0\ncmd-release: 0\ncmd-use: 9\ncmd-watch: 0\ncmd-ignore: 0\ncmd-bury: 0\ncmd-kick: 0\ncmd-touch: 0\ncmd-stats: 2\ncmd-stats-job: 1\ncmd-stats-tube: 2\ncmd-list-tubes: 1\ncmd-list-tube-used: 1\ncmd-list-tubes-watched: 0\ncmd-pause-tube: 0\njob-timeouts: 0\ntotal-jobs: 4\nmax-job-size: 65535\ncurrent-tubes: 3\ncurrent-connections: 2\ncurrent-producers: 1\ncurrent-workers: 0\ncurrent-waiting: 0\ntotal-connections: 2\npid: 1\nversion: "1.13"\nrusage-utime: 0.006033\nrusage-stime: 0.002413\nuptime: 0\nbinlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\nbinlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: false\nid: 5c4d1d2cdf289827\nhostname: "fdce9e9e7a2d"\nos: "#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"\nplatform: "aarch64"\n'
+[A-producer] stats after puts {'current-jobs-urgent': '4', 'current-jobs-ready': '4', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '4', 'cmd-peek': '0', 'cmd-peek-ready': '2', 'cmd-peek-delayed': '2', 'cmd-peek-buried': '2', 'cmd-reserve': '0', 'cmd-reserve-with-timeout': '0', 'cmd-delete': '0', 'cmd-release': '0', 'cmd-use': '9', 'cmd-watch': '0', 'cmd-ignore': '0', 'cmd-bury': '0', 'cmd-kick': '0', 'cmd-touch': '0', 'cmd-stats': '2', 'cmd-stats-job': '1', 'cmd-stats-tube': '2', 'cmd-list-tubes': '1', 'cmd-list-tube-used': '1', 'cmd-list-tubes-watched': '0', 'cmd-pause-tube': '0', 'job-timeouts': '0', 'total-jobs': '4', 'max-job-size': '65535', 'current-tubes': '3', 'current-connections': '2', 'current-producers': '1', 'current-workers': '0', 'current-waiting': '0', 'total-connections': '2', 'pid': '1', 'version': '"1.13"', 'rusage-utime': '0.006033', 'rusage-stime': '0.002413', 'uptime': '0', 'binlog-oldest-index': '0', 'binlog-current-index': '0', 'binlog-records-migrated': '0', 'binlog-records-written': '0', 'binlog-max-size': '10485760', 'draining': 'false', 'id': '5c4d1d2cdf289827', 'hostname': '"fdce9e9e7a2d"', 'os': '"#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"', 'platform': '"aarch64"'}
 stats after puts total-jobs=4 current-jobs=None
 [A-producer] > 'stats-tube nosuchtube123'
 [A-producer] < 'NOT_FOUND'
@@ -171,22 +171,22 @@ use 201-char tube reply='BAD_FORMAT' (observe)
 [A-producer] < 'BAD_FORMAT'
 use 'a b' reply='BAD_FORMAT'
 [A-producer] > 'stats'
-[A-producer] < OK 988 sha256=1d563dc88416 len=988 body=b'---\ncurrent-jobs-urgent: 0\ncurrent-jobs-ready: 0\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 4\ncmd-peek: 1\ncmd-peek-ready: 3\ncmd-peek-delayed: 2\ncmd-peek-buried: 2\ncmd-reserve: 0\ncmd-reserve-with-timeout: 4\ncmd-delete: 4\ncmd-release: 0\ncmd-use: 11\ncmd-watch: 2\ncmd-ignore: 3\ncmd-bury: 0\ncmd-kick: 0\ncmd-touch: 0\ncmd-stats: 3\ncmd-stats-job: 1\ncmd-stats-tube: 3\ncmd-list-tubes: 2\ncmd-list-tube-used: 1\ncmd-list-tubes-watched: 0\ncmd-pause-tube: 0\njob-timeouts: 0\ntotal-jobs: 4\nmax-job-size: 65535\ncurrent-tubes: 3\ncurrent-connections: 2\ncurrent-producers: 1\ncurrent-workers: 1\ncurrent-waiting: 0\ntotal-connections: 2\npid: 1\nversion: "1.13"\nrusage-utime: 0.006543\nrusage-stime: 0.002176\nuptime: 0\nbinlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\nbinlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: false\nid: 0de9f249169503dc\nhostname: "25575f05e1a6"\nos: "#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"\nplatform: "aarch64"\n'
-[A-producer] stats end J1 {'current-jobs-urgent': '0', 'current-jobs-ready': '0', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '4', 'cmd-peek': '1', 'cmd-peek-ready': '3', 'cmd-peek-delayed': '2', 'cmd-peek-buried': '2', 'cmd-reserve': '0', 'cmd-reserve-with-timeout': '4', 'cmd-delete': '4', 'cmd-release': '0', 'cmd-use': '11', 'cmd-watch': '2', 'cmd-ignore': '3', 'cmd-bury': '0', 'cmd-kick': '0', 'cmd-touch': '0', 'cmd-stats': '3', 'cmd-stats-job': '1', 'cmd-stats-tube': '3', 'cmd-list-tubes': '2', 'cmd-list-tube-used': '1', 'cmd-list-tubes-watched': '0', 'cmd-pause-tube': '0', 'job-timeouts': '0', 'total-jobs': '4', 'max-job-size': '65535', 'current-tubes': '3', 'current-connections': '2', 'current-producers': '1', 'current-workers': '1', 'current-waiting': '0', 'total-connections': '2', 'pid': '1', 'version': '"1.13"', 'rusage-utime': '0.006543', 'rusage-stime': '0.002176', 'uptime': '0', 'binlog-oldest-index': '0', 'binlog-current-index': '0', 'binlog-records-migrated': '0', 'binlog-records-written': '0', 'binlog-max-size': '10485760', 'draining': 'false', 'id': '0de9f249169503dc', 'hostname': '"25575f05e1a6"', 'os': '"#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"', 'platform': '"aarch64"'}
+[A-producer] < OK 988 sha256=d2b397ff98f9 len=988 body=b'---\ncurrent-jobs-urgent: 0\ncurrent-jobs-ready: 0\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 4\ncmd-peek: 1\ncmd-peek-ready: 3\ncmd-peek-delayed: 2\ncmd-peek-buried: 2\ncmd-reserve: 0\ncmd-reserve-with-timeout: 4\ncmd-delete: 4\ncmd-release: 0\ncmd-use: 11\ncmd-watch: 2\ncmd-ignore: 3\ncmd-bury: 0\ncmd-kick: 0\ncmd-touch: 0\ncmd-stats: 3\ncmd-stats-job: 1\ncmd-stats-tube: 3\ncmd-list-tubes: 2\ncmd-list-tube-used: 1\ncmd-list-tubes-watched: 0\ncmd-pause-tube: 0\njob-timeouts: 0\ntotal-jobs: 4\nmax-job-size: 65535\ncurrent-tubes: 3\ncurrent-connections: 2\ncurrent-producers: 1\ncurrent-workers: 1\ncurrent-waiting: 0\ntotal-connections: 2\npid: 1\nversion: "1.13"\nrusage-utime: 0.006033\nrusage-stime: 0.002572\nuptime: 0\nbinlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\nbinlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: false\nid: 5c4d1d2cdf289827\nhostname: "fdce9e9e7a2d"\nos: "#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"\nplatform: "aarch64"\n'
+[A-producer] stats end J1 {'current-jobs-urgent': '0', 'current-jobs-ready': '0', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '4', 'cmd-peek': '1', 'cmd-peek-ready': '3', 'cmd-peek-delayed': '2', 'cmd-peek-buried': '2', 'cmd-reserve': '0', 'cmd-reserve-with-timeout': '4', 'cmd-delete': '4', 'cmd-release': '0', 'cmd-use': '11', 'cmd-watch': '2', 'cmd-ignore': '3', 'cmd-bury': '0', 'cmd-kick': '0', 'cmd-touch': '0', 'cmd-stats': '3', 'cmd-stats-job': '1', 'cmd-stats-tube': '3', 'cmd-list-tubes': '2', 'cmd-list-tube-used': '1', 'cmd-list-tubes-watched': '0', 'cmd-pause-tube': '0', 'job-timeouts': '0', 'total-jobs': '4', 'max-job-size': '65535', 'current-tubes': '3', 'current-connections': '2', 'current-producers': '1', 'current-workers': '1', 'current-waiting': '0', 'total-connections': '2', 'pid': '1', 'version': '"1.13"', 'rusage-utime': '0.006033', 'rusage-stime': '0.002572', 'uptime': '0', 'binlog-oldest-index': '0', 'binlog-current-index': '0', 'binlog-records-migrated': '0', 'binlog-records-written': '0', 'binlog-max-size': '10485760', 'draining': 'false', 'id': '5c4d1d2cdf289827', 'hostname': '"fdce9e9e7a2d"', 'os': '"#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"', 'platform': '"aarch64"'}
 [A-producer] close/disconnect
 [B-worker] close/disconnect
 PASS JOURNEY 1 (with candidates listed)
 === JOURNEY 2: WAL counters/delay/state across TWO restarts ===
-$ docker volume create --label exploration=et-20261205-d256cac5 et-20261205-d256cac5-j2-data exit= 0
-et-20261205-d256cac5-j2-data
-$ docker run -d --name et-20261205-d256cac5-j2 --label exploration=et-20261205-d256cac5 -p 127.0.0.1::11300 -v et-20261205-d256cac5-j2-data:/data et-20261205-d256cac5:local beanstalkd -b /data -f 0 exit= 0
-ffbbfbd83c09ae3b20e53d2351d5256c5cc5b72acd4dbf5b6e53f8374ff1e973
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j2 exit= 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32771"}]}
-[A] A connected port=32771
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j2 exit= 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32771"}]}
-[B] B connected port=32771
+$ docker volume create --label exploration=et-20261205-9b07b47d et-20261205-9b07b47d-j2-data exit= 0
+et-20261205-9b07b47d-j2-data
+$ docker run -d --name et-20261205-9b07b47d-j2 --label exploration=et-20261205-9b07b47d -p 127.0.0.1::11300 -v et-20261205-9b07b47d-j2-data:/data et-20261205-9b07b47d:local beanstalkd -b /data -f 0 exit= 0
+127ae6d5428bf4c426336432eec8fabb0827851afc1bde21db358418aa2eb5e6
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-9b07b47d-j2 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32783"}]}
+[A] A connected port=32783
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-9b07b47d-j2 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32783"}]}
+[B] B connected port=32783
 [A] > 'use main'
 [A] < 'USING main'
 [A] EXPECT OK 
@@ -271,15 +271,15 @@ reserve-job jres RESERVED 7 13
 [A] stats-job 7 jres before restart (reserved) {'id': '7', 'tube': '"main"', 'state': 'reserved', 'pri': '1', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '29', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
 jres snap {'id': '7', 'tube': '"main"', 'state': 'reserved', 'pri': '1', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '29', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
 [A] close/disconnect
-$ docker restart -t 3 et-20261205-d256cac5-j2 exit= 0
-et-20261205-d256cac5-j2
+$ docker restart -t 3 et-20261205-9b07b47d-j2 exit= 0
+et-20261205-9b07b47d-j2
 [B] close/disconnect
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j2 exit= 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32772"}]}
-[A2] A2 connected port=32772
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j2 exit= 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32772"}]}
-[B2] B2 connected port=32772
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-9b07b47d-j2 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32784"}]}
+[A2] A2 connected port=32784
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-9b07b47d-j2 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32784"}]}
+[B2] B2 connected port=32784
 [A2] > 'use main'
 [A2] < 'USING main'
 [A2] EXPECT OK 
@@ -305,25 +305,31 @@ $ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j
 [A2] < OK 143 sha256=c3517b90d7b4 len=143 body=b'---\nid: 5\ntube: "main"\nstate: ready\npri: 50\nage: 2\ndelay: 0\nttr: 1\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 1\nreleases: 0\nburies: 0\nkicks: 0\n'
 [A2] stats-job 5 after restart1 {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '2', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}
 [A2] > 'stats-job 6'
-[A2] < OK 144 sha256=9e9f56b6f4c3 len=144 body=b'---\nid: 6\ntube: "main"\nstate: ready\npri: 61\nage: 1\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 1\n'
-[A2] stats-job 6 after restart1 {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}
+[A2] < OK 144 sha256=7c8a187f52c6 len=144 body=b'---\nid: 6\ntube: "main"\nstate: ready\npri: 61\nage: 0\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 1\n'
+[A2] stats-job 6 after restart1 {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}
 [A2] > 'stats-job 7'
-[A2] < OK 143 sha256=8fbe671a2954 len=143 body=b'---\nid: 7\ntube: "main"\nstate: ready\npri: 1\nage: 1\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
-[A2] stats-job 7 after restart1 {'id': '7', 'tube': '"main"', 'state': 'ready', 'pri': '1', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
-SNAP after1 {1: {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 2: {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}, 3: {'id': '3', 'tube': '"main"', 'state': 'ready', 'pri': '33', 'age': '2', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 4: {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}, 5: {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '2', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}, 6: {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}, 7: {'id': '7', 'tube': '"main"', 'state': 'ready', 'pri': '1', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}}
+[A2] < OK 143 sha256=c21e45922bb4 len=143 body=b'---\nid: 7\ntube: "main"\nstate: ready\npri: 1\nage: 0\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+[A2] stats-job 7 after restart1 {'id': '7', 'tube': '"main"', 'state': 'ready', 'pri': '1', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+SNAP after1 {1: {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 2: {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}, 3: {'id': '3', 'tube': '"main"', 'state': 'ready', 'pri': '33', 'age': '2', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 4: {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}, 5: {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '2', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}, 6: {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}, 7: {'id': '7', 'tube': '"main"', 'state': 'ready', 'pri': '1', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}}
 [A2] close/disconnect
 [B2] close/disconnect
-$ docker restart -t 3 et-20261205-d256cac5-j2 exit= 0
-et-20261205-d256cac5-j2
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j2 exit= 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32773"}]}
-[A3] A3 connected port=32773
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j2 exit= 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32773"}]}
-[B3] B3 connected port=32773
+$ docker restart -t 3 et-20261205-9b07b47d-j2 exit= 0
+et-20261205-9b07b47d-j2
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-9b07b47d-j2 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32785"}]}
+[A3] A3 connected port=32785
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-9b07b47d-j2 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32785"}]}
+[B3] B3 connected port=32785
 [A3] > 'use main'
 [A3] < 'USING main'
 [A3] EXPECT OK 
+[B3] > 'watch main'
+[B3] < 'WATCHING 2'
+[B3] EXPECT OK 
+[B3] > 'ignore default'
+[B3] < 'WATCHING 1'
+[B3] EXPECT OK 
 [A3] > 'stats-job 1'
 [A3] < OK 143 sha256=e884c47e8a3d len=143 body=b'---\nid: 1\ntube: "main"\nstate: ready\npri: 7\nage: 2\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 1\nburies: 0\nkicks: 0\n'
 [A3] stats-job 1 after restart2 {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}
@@ -352,24 +358,64 @@ SNAP after2 {1: {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age
 [A3] > 'kick-job 4'
 [A3] < 'KICKED'
 [A3] EXPECT OK 
-[B3] > 'reserve-with-timeout 1'
-[B3] < 'TIMED_OUT'
-drain TIMED_OUT
+[B3] > 'reserve-with-timeout 5'
+[B3] < RESERVED 7 13 sha256=8f90f57d6aa2 len=13 body=b'reserved-body'
+drained 7 body=b'reserved-body'
+[B3] > 'delete 7'
+[B3] < 'DELETED'
+[B3] EXPECT OK 
+[B3] > 'reserve-with-timeout 5'
+[B3] < RESERVED 1 10 sha256=6d5cfd33736f len=10 body=b'ready-body'
+drained 1 body=b'ready-body'
+[B3] > 'delete 1'
+[B3] < 'DELETED'
+[B3] EXPECT OK 
+[B3] > 'reserve-with-timeout 5'
+[B3] < RESERVED 3 13 sha256=1b462c8318d5 len=13 body=b'released-body'
+drained 3 body=b'released-body'
+[B3] > 'delete 3'
+[B3] < 'DELETED'
+[B3] EXPECT OK 
+[B3] > 'reserve-with-timeout 5'
+[B3] < RESERVED 4 11 sha256=cd62f558535c len=11 body=b'buried-body'
+drained 4 body=b'buried-body'
+[B3] > 'delete 4'
+[B3] < 'DELETED'
+[B3] EXPECT OK 
+[B3] > 'reserve-with-timeout 5'
+[B3] < RESERVED 5 8 sha256=c45f25e5f38a len=8 body=b'ttr-body'
+drained 5 body=b'ttr-body'
+[B3] > 'delete 5'
+[B3] < 'DELETED'
+[B3] EXPECT OK 
+[B3] > 'reserve-with-timeout 5'
+[B3] < RESERVED 6 11 sha256=60f7cac50383 len=11 body=b'kicked-body'
+drained 6 body=b'kicked-body'
+[B3] > 'delete 6'
+[B3] < 'DELETED'
+[B3] EXPECT OK 
+[B3] > 'reserve-with-timeout 5'
+[B3] < RESERVED 2 12 sha256=1bbf4ce11ae1 len=12 body=b'delayed-body'
+drained 2 body=b'delayed-body'
+[B3] > 'delete 2'
+[B3] < 'DELETED'
+[B3] EXPECT OK 
+drained total=7 expected=7
 [A3] close/disconnect
 [B3] close/disconnect
 PASS JOURNEY 2
 === JOURNEY 3: ownership, disconnect, TTR handoff, concurrency ===
-$ docker run -d --name et-20261205-d256cac5-j3 --label exploration=et-20261205-d256cac5 -p 127.0.0.1::11300 et-20261205-d256cac5:local beanstalkd exit= 0
-d6c241ae8870bb65ad5b1a3c0dd7863ed508e292de7245d03c065028435d347c
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j3 exit= 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32774"}]}
-[A-owner] A-owner connected port=32774
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j3 exit= 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32774"}]}
-[B-other] B-other connected port=32774
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j3 exit= 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32774"}]}
-[C-third] C-third connected port=32774
+$ docker run -d --name et-20261205-9b07b47d-j3 --label exploration=et-20261205-9b07b47d -p 127.0.0.1::11300 et-20261205-9b07b47d:local beanstalkd exit= 0
+563a00d372e63a10ec371623f422fd684ec63efdbb8f431618414da65a92fd33
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-9b07b47d-j3 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32786"}]}
+[A-owner] A-owner connected port=32786
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-9b07b47d-j3 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32786"}]}
+[B-other] B-other connected port=32786
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-9b07b47d-j3 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32786"}]}
+[C-third] C-third connected port=32786
 [A-owner] > 'use jobs'
 [A-owner] < 'USING jobs'
 [A-owner] EXPECT OK 
@@ -443,9 +489,9 @@ stale owner B delete after handoff => 'NOT_FOUND' expected NOT_FOUND
 B reserves disconnect job RESERVED 2 14
 [B-other] close/disconnect
 B disconnected (socket closed)
-$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j3 exit= 0
-{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32774"}]}
-[D-recovery] D-recovery connected port=32774
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-9b07b47d-j3 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32786"}]}
+[D-recovery] D-recovery connected port=32786
 [D-recovery] > 'watch jobs'
 [D-recovery] < 'WATCHING 2'
 [D-recovery] EXPECT OK 
@@ -497,13 +543,13 @@ PASS JOURNEY 3
 CANDIDATES total=0
 END PASS
 CLEANUP start
---- logs et-20261205-d256cac5-j1 ---
+--- logs et-20261205-9b07b47d-j1 ---
 
 
---- logs et-20261205-d256cac5-j2 ---
+--- logs et-20261205-9b07b47d-j2 ---
 
 
---- logs et-20261205-d256cac5-j3 ---
+--- logs et-20261205-9b07b47d-j3 ---
 
 
 verify container: 'CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES'

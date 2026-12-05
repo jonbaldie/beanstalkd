@@ -322,6 +322,7 @@ try:
     docker("restart","-t","3",name2)
     a=connect(name2,"A3"); b=connect(name2,"B3")
     a.expect("use main","USING main")
+    b.expect("watch main","WATCHING 2"); b.expect("ignore default","WATCHING 1")  # drain client must watch main (fix #3)
     snap2={}
     for jid in [jr,jd,jx,jb,jt,jk,jres]:
         snap2[jid]=a.stats_job(jid,"after restart2")
@@ -342,12 +343,15 @@ try:
     # Kick buried then reserve all and verify bodies
     a.expect(f"kick-job {jb}","KICKED")
     bodies={jr:b"ready-body",jd:b"delayed-body",jx:b"released-body",jb:b"buried-body",jt:b"ttr-body",jk:b"kicked-body",jres:b"reserved-body"}
+    drained=0
     for _ in range(7):
-        reply,body=b.cmd("reserve-with-timeout 1")
+        reply,body=b.cmd("reserve-with-timeout 5")
         if reply=="TIMED_OUT": log("drain TIMED_OUT"); break
-        jid=int(reply.split()[1]); log(f"drained {jid} body={body!r}")
+        jid=int(reply.split()[1]); drained+=1; log(f"drained {jid} body={body!r}")
         if bodies.get(jid)!=body: candidates.append(f"CANDIDATE drained body mismatch job {jid} expected {bodies.get(jid)!r} got {body!r}")
         b.expect(f"delete {jid}","DELETED")
+    log(f"drained total={drained} expected=7")
+    if drained!=7: msg=f"CANDIDATE drain incomplete drained={drained} expected=7"; log(msg); candidates.append(msg)
     a.close(); b.close()
     print("PASS JOURNEY 2", flush=True)
 
