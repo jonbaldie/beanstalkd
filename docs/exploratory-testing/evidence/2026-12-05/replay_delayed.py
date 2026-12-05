@@ -98,6 +98,9 @@ try:
     except: pass
     a=connect(name,"A3"); a.cmd("use main")
     sj2=a.stats_job(jr); print(f"jr AFTER restart reserves={sj2.get('reserves')} state={sj2.get('state')} timeouts={sj2.get('timeouts')} EXPECT known: reserves 0 per #70 note")
+    assert sj.get("reserves")=="1" and sj.get("state")=="reserved", sj
+    assert sj2.get("reserves")=="0" and sj2.get("state")=="ready", sj2
+    print("jr transition asserted: reserved/reserves=1 -> ready/reserves=0")
     print("replay done")
     a.close()
 finally:
