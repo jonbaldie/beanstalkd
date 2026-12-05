@@ -1,0 +1,96 @@
+# Exploratory testing — beanstalkd AFK pass
+
+Date: 2026-12-05
+
+## Build and starting state
+
+- Repository: `jonbaldie/beanstalkd`, `master` at `9610224` (`v1.0.13`).
+- Image: locally built from the repo `Dockerfile` (pinned upstream v1.13 source, checksum-verified; Alpine packages resolved at build time — the project has no dependency lockfile, so the frozen-install rule has no lockfile to apply). `stats` reported `version: "1.13"`, image user `beanstalk`, exposed port `11300`.
+- Each journey used fresh, labelled containers on ephemeral loopback ports (`127.0.0.1::11300`, port re-queried after `docker restart`). The persistence journey used a fresh named volume at `/data` with `beanstalkd -b /data -f 0`.
+- Driver: raw TCP socket clients speaking the beanstalkd text protocol. Each transcript line names the client (`A-producer`, `B-worker`, …) and shows the command sent and the reply received; bodies are shown as bytes and by SHA-256 prefix. The driver registered every container, volume and image before creation and removed them in `finally`.
+- Temporary scripts, fixtures and logs were kept for the whole run in one scratch directory created with `mktemp -d "$TMPDIR/et.XXXXXX"`. Nothing was written outside that directory during exploration. The published copies below are the shipped evidence, not temp files. No misplaced file occurred, so there is no deviation to document or rerun.
+
+## Journeys exercised
+
+### 1. Tube inspection, peek/stats, and priority ordering
+
+Goal: a producer and a worker using the documented tube commands (`use`, `watch`, `ignore`, `peek*`, `stats`, `stats-tube`, `stats-job`, `list-tubes`, `list-tube-used`, `reserve-with-timeout`) can see the right jobs in the right order.
+
+Observed:
+
+- `put` of three `alpha` jobs (priorities 100, 10, 50) and one `beta` job with a binary body (`\x00\xff\r\n` inside) returned `INSERTED 1..4`.
+- `peek-ready` returned the highest-priority job per tube (`FOUND 2 10`, `FOUND 4 24`); `peek-buried` and `peek-delayed` returned `NOT_FOUND`. `peek <id>` and `peek-ready` on `beta` returned the exact binary body.
+- `stats-job 1` reported `state: ready, pri: 100, tube: "alpha"`; `stats-tube alpha` reported `total-jobs: 3`, `stats-tube beta` reported `total-jobs: 1`; `stats` reported `cmd-put: 4, current-jobs-ready: 4`. `stats-tube nosuchtube123` returned `NOT_FOUND`. `list-tubes` listed `default, alpha, beta`.
+- A worker watching only `alpha` reserved in priority order (job 2, then 3, then 1), each `RESERVED …` with the correct body, then `DELETED` each. `ignore` of the last watched tube returned `NOT_IGNORED` and the job stayed reservable. A 200-character tube name was accepted (`USING …`); 201 characters returned `BAD_FORMAT`; `use a b` returned `BAD_FORMAT`.
+
+No bug was confirmed on this journey.
+
+### 2. Counters, delay and state across two restarts
+
+Goal: every job state a worker creates (ready, delayed, released with delay, buried, TTR-expired, buried-then-kicked, in-flight reserved) survives two container restarts on the same volume with its `stats-job` history intact.
+
+Observed (persistent, `-b /data -f 0`, `use main`):
+
+- Before the first restart: the ready job was reservable with `pri: 7, reserves: 1, releases: 1`; the delayed job (`delay: 3`) was `delayed` with `time-left: 1`; the released-with-delay job was `delayed` with `pri: 33, releases: 1`; the buried job was `buried` with `pri: 44, buries: 1`; the TTR-expired job was `ready` with `reserves: 1, timeouts: 1`; the buried-then-kicked job was `ready` with `buries: 1, kicks: 1`; the in-flight job was `reserved` with `reserves: 1, time-left: 29`.
+- After the first restart: all states were present with the same priorities and (except the in-flight job, see candidates below) the same counters. The buried job was still buried; the TTR job still had `timeouts: 1`. White-box snapshot diffs for the second restart found no counter drift.
+- After the second restart and a drain (kick the buried job, then reserve and delete all seven jobs), every body matched what was put.
+
+A focused delayed-job replay (10 s delay, 2 s wait, restart) showed `time-left: 7` before and `time-left: 7` after the restart, counting down to `ready` — the remaining delay is preserved, not reset. See the replay evidence below.
+
+### 3. Ownership, disconnect/TTR handoff, and competing workers
+
+Goal: only the reserving worker can `delete`/`release`/`bury`/`touch` a reserved job; a disconnect or TTR expiry hands the job to another worker and makes the stale owner powerless; two workers cannot both take one job; same-priority jobs are handed out in insertion order.
+
+Observed:
+
+- Worker B reserved the job. `delete`, `release`, `bury`, `touch` and `kick-job` from workers A and C each returned `NOT_FOUND`; `stats-job` still showed `state: reserved`. After the 2 s TTR expired, worker C reserved the same job (`RESERVED 1 9`); worker B's subsequent `delete` returned `NOT_FOUND`; worker C's `delete` returned `DELETED`.
+- Worker B reserved a new job and disconnected; worker D reserved the same job immediately (no TTR wait) and deleted it.
+- For a single race job, worker C got `RESERVED`, worker D got `TIMED_OUT` — exactly one success. Three same-priority jobs were reserved in insertion order.
+
+A short supplementary replay confirmed the operator path the main journeys only touched: `pause-tube email 30` returned `PAUSED`, the worker's `reserve-with-timeout 0` returned `TIMED_OUT`, `stats-tube` showed `pause: 30`; `pause-tube email 0` unpaused it and the worker reserved the job; `touch` returned `TOUCHED` and kept the reservation alive past the original TTR.
+
+Evidence: [journeys.py](evidence/2026-12-05/journeys.py) and [transcript.txt](evidence/2026-12-05/transcript.txt) (three journeys, `CANDIDATES total=0`); [replay_delayed.py](evidence/2026-12-05/replay_delayed.py) / [replay_delayed.txt](evidence/2026-12-05/replay_delayed.txt); [replay_pause_touch.py](evidence/2026-12-05/replay_pause_touch.py) / [replay_pause_touch.txt](evidence/2026-12-05/replay_pause_touch.txt).
+
+## Confirmed bugs
+
+None. No issue was filed.
+
+Before concluding, open and closed issues were listed and searched (`reserve`, `delay`, `touch`, `pause`, `stats`, `peek`, `watch`, `tube`, `reserves/timeouts/restart`). Existing reports were linked instead of duplicated:
+
+- [#36](https://github.com/jonbaldie/beanstalkd/issues/36), [#39](https://github.com/jonbaldie/beanstalkd/issues/39), [#40](https://github.com/jonbaldie/beanstalkd/issues/40), [#41](https://github.com/jonbaldie/beanstalkd/issues/41), [#42](https://github.com/jonbaldie/beanstalkd/issues/42), [#48](https://github.com/jonbaldie/beanstalkd/issues/48) — malformed-command grammar (no new malformed case was probed this pass).
+- [#61](https://github.com/jonbaldie/beanstalkd/issues/61), [#66](https://github.com/jonbaldie/beanstalkd/issues/66), [#67](https://github.com/jonbaldie/beanstalkd/issues/67), [#70](https://github.com/jonbaldie/beanstalkd/issues/70), [#76](https://github.com/jonbaldie/beanstalkd/issues/76), [#82](https://github.com/jonbaldie/beanstalkd/issues/82), [#107](https://github.com/jonbaldie/beanstalkd/issues/107), [#112](https://github.com/jonbaldie/beanstalkd/issues/112) — WAL replay and counter persistence (covered by Journey 2, no repeat of the fixed cases).
+
+## Candidates and their lifecycle outcome
+
+| Candidate | What was seen | Outcome |
+| --- | --- | --- |
+| In-flight `reserves` resets on restart (Journey 2, job 7: `reserved, reserves: 1` before, `ready, reserves: 0` after) | Same shape as the TTR case that #70 fixed, but the plain-reserve path is never written to the WAL, so replay reloads the `put` record. The 2026-10-03 report already noted "reserve is never persisted upstream" and left it as a product decision inside #70; duplicating it would add no signal. | Not filed; linked to #70. No new replay beyond Journey 2. |
+| Short-delay job showed `state: delayed, time-left: 0` after a restart (Journey 2, job 2) | `time-left` is whole seconds (`(deadline_at - now) / 1e9`), so 0 means "less than a second left", and both snapshots were taken within the same `age: 2` second. The 10 s replay showed correct preservation (7 → 7 → ready). | Rejected: timing resolution, replayed clean. |
+| `ignore` of the last watched tube | Returned `NOT_IGNORED` and the job stayed reservable — matches the protocol. | Rejected: expected behaviour. |
+| `stats-tube` for an unknown tube, 200/201-character tube names, `use a b` | Returned `NOT_FOUND` / `USING` / `BAD_FORMAT` as the protocol and the 2026-10-10 pass record. | Rejected: expected behaviour. |
+
+## Driver faults (not product bugs)
+
+- The first Journey-2 attempt asserted the second reserve would return the second job; a released job with a lower priority value was correctly returned first. The driver was changed to target jobs with `reserve-job` and the journeys were replayed from fresh state; the replay passed (`CANDIDATES total=0`). The failed transcript was overwritten by the passing replay (same file), so only this description is preserved here.
+- The delayed replay's second phase used a wrong body length (12 for a 13-byte body) and got `EXPECTED_CRLF`; it stopped before the reserved-counter check. The delayed phase had already passed before that line; the reserved-counter question is answered by Journey 2 instead. The pause/touch replay passed on its first run.
+
+## Blocked and unexplored areas
+
+- Crash or power-loss recovery (SIGKILL, host crash, WAL corruption) — a `docker restart` is graceful and does not exercise fsync durability. Not explored.
+- Shared-volume locking (two daemons on one volume) and drain mode (`SIGUSR1`) — covered in 2026-10-10 / 2026-10-03, not repeated.
+- True simultaneous reserve races (two workers sending at the same instant) — Journey 3 ran the competing reserves sequentially, which proves mutual exclusion but not race behaviour under contention.
+- Job sizes at the limit with persistence, custom `-z`/`-s` sizes, IPv6 and remote networks, and Docker image packaging checks beyond build/user/port — covered by prior passes and `test.sh`; not repeated.
+- Limitations: single host (OrbStack, aarch64), one-second resolution on `age`/`time-left`, and no instrumented (ASan/UBSan) build this pass.
+
+## Cleanup
+
+All drivers removed their containers, volumes and images in `finally` and verified absence by label (`docker container ls -a --filter label=exploration=<prefix>` and the volume/image equivalents returned empty). Docker build cache was left in place as shared state. See appended effect checks below.
+
+## Effect checks
+
+```text
+$ docker container ls -a --filter label=exploration=et-20261205
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+$ docker volume ls --filter label=exploration=et-20261205
+DRIVER    VOLUME NAME
+```

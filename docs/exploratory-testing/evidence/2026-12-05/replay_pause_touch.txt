@@ -1,0 +1,49 @@
+et-pause-3b99cae3 et-pause-3b99cae3:local
+$ docker run -d --name et-pause-3b99cae3-d --label exploration=et-pause-3b99cae3 -p 127.0.0.1::11300 et-pause-3b99cae3:local beanstalkd exit 0
+ab8b58c15a7b778f7bee7452a1e54f9532dddb428feb4ede57e61f098eac63cf
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-pause-3b99cae3-d exit 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32777"}]}
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-pause-3b99cae3-d exit 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32777"}]}
+[A] > 'use email'
+[A] < b'USING email'
+[A] < b'INSERTED 1'
+('INSERTED 1', None)
+[B] > 'watch email'
+[B] < b'WATCHING 2'
+[B] > 'ignore default'
+[B] < b'WATCHING 1'
+pause email 30
+[A] > 'pause-tube email 30'
+[A] < b'PAUSED'
+reserve while paused expect TIMED_OUT
+[B] > 'reserve-with-timeout 0'
+[B] < b'TIMED_OUT'
+('TIMED_OUT', None)
+[A] > 'stats-tube email'
+[A] < b'OK 267' body=b'---\nname: "email"\ncurrent-jobs-urgent: 1\ncurrent-jobs-ready: 1\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ntotal-jobs: 1\ncurrent-using: 1\ncurrent-watching: 1\ncurrent-waiting: 0\ncmd-delete: 0\ncmd-pause-tube: 1\npause: 30\npause-time-left: 29\n'
+b'---\nname: "email"\ncurrent-jobs-urgent: 1\ncurrent-jobs-ready: 1\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ntotal-jobs: 1\ncurrent-using: 1\ncurrent-watching: 1\ncurrent-waiting: 0\ncmd-delete: 0\ncmd-pause-tube: 1\npause: 30\npause-time-left: 29\n'
+unpause
+[A] > 'pause-tube email 0'
+[A] < b'PAUSED'
+[B] > 'reserve-with-timeout 1'
+[B] < b'RESERVED 1 13' body=b'email-invoice'
+reserve after unpause RESERVED 1 13 b'email-invoice'
+touch
+[B] > 'touch 1'
+[B] < b'TOUCHED'
+('TOUCHED', None)
+[A] > 'stats-job 1'
+[A] < b'OK 146' body=b'---\nid: 1\ntube: "email"\nstate: reserved\npri: 0\nage: 2\ndelay: 0\nttr: 2\ntime-left: 0\nfile: 0\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+after touch+1.1 stats b'---\nid: 1\ntube: "email"\nstate: reserved\npri: 0\nage: 2\ndelay: 0\nttr: 2\ntime-left: 0\nfile: 0\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+delete by owner
+[B] > 'delete 1'
+[B] < b'DELETED'
+('DELETED', None)
+peek after delete
+[A] > 'peek 1'
+[A] < b'NOT_FOUND'
+('NOT_FOUND', None)
+PASS pause+touch
+
+CLEANUP done

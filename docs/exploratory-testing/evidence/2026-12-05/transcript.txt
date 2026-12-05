@@ -1,0 +1,513 @@
+PREFIX=et-20261205-d256cac5 IMAGE=et-20261205-d256cac5:local
+REPO=/Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd commit=9610224
+BUILD ok
+$ docker image inspect --format {{.Config.User}} {{json .Config.ExposedPorts}} et-20261205-d256cac5:local exit= 0
+beanstalk {"11300/tcp":{}}
+$ docker run --rm et-20261205-d256cac5:local beanstalkd -h exit= 0
+STDERR: Use: beanstalkd [OPTIONS]
+
+Options:
+ -b DIR   write-ahead log directory
+ -f MS    fsync at most once every MS milliseconds (default is 50ms);
+          use -f0 for "always fsync"
+ -F       never fsync
+ -l ADDR  listen on address (default is 0.0.0.0)
+ -p PORT  listen on port (default is 11300)
+ -u USER  become user and group
+ -z BYTES set the maximum job size in bytes (default is 65535);
+          max allowed is 1073741824 bytes
+ -s BYTES set the size of each write-ahead log file (default is 10485760);
+          will be rounded up to a multiple of 4096 bytes
+ -v       show version information
+ -V       increase verbosity
+ -h       show this help
+=== JOURNEY 1: tube inspection, peek/stats/list, ordering ===
+$ docker run -d --name et-20261205-d256cac5-j1 --label exploration=et-20261205-d256cac5 -p 127.0.0.1::11300 et-20261205-d256cac5:local beanstalkd exit= 0
+25575f05e1a6cebc9027c06d921ab243039649f927ed740995d18bed2c9dece2
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j1 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32770"}]}
+[A-producer] A-producer connected port=32770
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j1 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32770"}]}
+[B-worker] B-worker connected port=32770
+[A-producer] > 'stats'
+[A-producer] < OK 987 sha256=aa18b9324aaa len=987 body=b'---\ncurrent-jobs-urgent: 0\ncurrent-jobs-ready: 0\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 0\ncmd-peek: 0\ncmd-peek-ready: 0\ncmd-peek-delayed: 0\ncmd-peek-buried: 0\ncmd-reserve: 0\ncmd-reserve-with-timeout: 0\ncmd-delete: 0\ncmd-release: 0\ncmd-use: 0\ncmd-watch: 0\ncmd-ignore: 0\ncmd-bury: 0\ncmd-kick: 0\ncmd-touch: 0\ncmd-stats: 1\ncmd-stats-job: 0\ncmd-stats-tube: 0\ncmd-list-tubes: 0\ncmd-list-tube-used: 0\ncmd-list-tubes-watched: 0\ncmd-pause-tube: 0\njob-timeouts: 0\ntotal-jobs: 0\nmax-job-size: 65535\ncurrent-tubes: 1\ncurrent-connections: 1\ncurrent-producers: 0\ncurrent-workers: 0\ncurrent-waiting: 0\ntotal-connections: 1\npid: 1\nversion: "1.13"\nrusage-utime: 0.006041\nrusage-stime: 0.002176\nuptime: 0\nbinlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\nbinlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: false\nid: 0de9f249169503dc\nhostname: "25575f05e1a6"\nos: "#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"\nplatform: "aarch64"\n'
+[A-producer] stats initial {'current-jobs-urgent': '0', 'current-jobs-ready': '0', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '0', 'cmd-peek': '0', 'cmd-peek-ready': '0', 'cmd-peek-delayed': '0', 'cmd-peek-buried': '0', 'cmd-reserve': '0', 'cmd-reserve-with-timeout': '0', 'cmd-delete': '0', 'cmd-release': '0', 'cmd-use': '0', 'cmd-watch': '0', 'cmd-ignore': '0', 'cmd-bury': '0', 'cmd-kick': '0', 'cmd-touch': '0', 'cmd-stats': '1', 'cmd-stats-job': '0', 'cmd-stats-tube': '0', 'cmd-list-tubes': '0', 'cmd-list-tube-used': '0', 'cmd-list-tubes-watched': '0', 'cmd-pause-tube': '0', 'job-timeouts': '0', 'total-jobs': '0', 'max-job-size': '65535', 'current-tubes': '1', 'current-connections': '1', 'current-producers': '0', 'current-workers': '0', 'current-waiting': '0', 'total-connections': '1', 'pid': '1', 'version': '"1.13"', 'rusage-utime': '0.006041', 'rusage-stime': '0.002176', 'uptime': '0', 'binlog-oldest-index': '0', 'binlog-current-index': '0', 'binlog-records-migrated': '0', 'binlog-records-written': '0', 'binlog-max-size': '10485760', 'draining': 'false', 'id': '0de9f249169503dc', 'hostname': '"25575f05e1a6"', 'os': '"#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"', 'platform': '"aarch64"'}
+J1 stats version="1.13" cmd_put=0
+[A-producer] > 'list-tubes'
+[A-producer] < OK 14 sha256=74e1d948114a len=14 body=b'---\n- default\n'
+list-tubes body=b'---\n- default\n'
+[A-producer] > 'list-tube-used'
+[A-producer] < 'USING default'
+list-tube-used body=None
+[A-producer] > 'use alpha'
+[A-producer] < 'USING alpha'
+[A-producer] EXPECT OK use alpha
+[A-producer] > put 100 0 30 9 sha=3ad6333ffe68 alpha low pri100
+[A-producer] < 'INSERTED 1'
+[A-producer] > put 10 0 30 10 sha=fa2df0ba517e alpha high pri10
+[A-producer] < 'INSERTED 2'
+[A-producer] > put 50 0 30 9 sha=fbce65d8487a alpha mid pri50
+[A-producer] < 'INSERTED 3'
+[A-producer] > 'use beta'
+[A-producer] < 'USING beta'
+[A-producer] EXPECT OK use beta
+[A-producer] > put 0 0 30 24 sha=c67b14ee986b beta binary
+[A-producer] < 'INSERTED 4'
+[A-producer] > 'use alpha'
+[A-producer] < 'USING alpha'
+[A-producer] EXPECT OK 
+[A-producer] > 'peek-ready'
+[A-producer] < FOUND 2 10 sha256=fa2df0ba517e len=10 body=b'alpha-high'
+[A-producer] EXPECT OK peek-ready alpha
+[A-producer] > 'use beta'
+[A-producer] < 'USING beta'
+[A-producer] EXPECT OK 
+[A-producer] > 'peek-ready'
+[A-producer] < FOUND 4 24 sha256=c67b14ee986b len=24 body=b'beta-job\x00\xffbinary\r\ninside'
+[A-producer] EXPECT OK peek-ready beta
+[A-producer] > 'use alpha'
+[A-producer] < 'USING alpha'
+[A-producer] EXPECT OK 
+[A-producer] > 'peek-buried'
+[A-producer] < 'NOT_FOUND'
+[A-producer] EXPECT OK peek-buried alpha
+[A-producer] > 'use beta'
+[A-producer] < 'USING beta'
+[A-producer] EXPECT OK 
+[A-producer] > 'peek-buried'
+[A-producer] < 'NOT_FOUND'
+[A-producer] EXPECT OK peek-buried beta
+[A-producer] > 'use alpha'
+[A-producer] < 'USING alpha'
+[A-producer] EXPECT OK 
+[A-producer] > 'peek-delayed'
+[A-producer] < 'NOT_FOUND'
+[A-producer] EXPECT OK peek-delayed alpha
+[A-producer] > 'use beta'
+[A-producer] < 'USING beta'
+[A-producer] EXPECT OK 
+[A-producer] > 'peek-delayed'
+[A-producer] < 'NOT_FOUND'
+[A-producer] EXPECT OK peek-delayed beta
+[A-producer] > 'use alpha'
+[A-producer] < 'USING alpha'
+[A-producer] EXPECT OK 
+[A-producer] > 'stats-job 1'
+[A-producer] < OK 146 sha256=421c7ce85975 len=146 body=b'---\nid: 1\ntube: "alpha"\nstate: ready\npri: 100\nage: 0\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 0\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+[A-producer] stats-job 1 j1 {'id': '1', 'tube': '"alpha"', 'state': 'ready', 'pri': '100', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '0', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+[A-producer] > 'stats-tube alpha'
+[A-producer] < OK 265 sha256=9c5b3517c7d3 len=265 body=b'---\nname: "alpha"\ncurrent-jobs-urgent: 3\ncurrent-jobs-ready: 3\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ntotal-jobs: 3\ncurrent-using: 1\ncurrent-watching: 0\ncurrent-waiting: 0\ncmd-delete: 0\ncmd-pause-tube: 0\npause: 0\npause-time-left: 0\n'
+[A-producer] stats-tube alpha alpha {'name': '"alpha"', 'current-jobs-urgent': '3', 'current-jobs-ready': '3', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'total-jobs': '3', 'current-using': '1', 'current-watching': '0', 'current-waiting': '0', 'cmd-delete': '0', 'cmd-pause-tube': '0', 'pause': '0', 'pause-time-left': '0'}
+stats-tube alpha {'name': '"alpha"', 'current-jobs-urgent': '3', 'current-jobs-ready': '3', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'total-jobs': '3', 'current-using': '1', 'current-watching': '0', 'current-waiting': '0', 'cmd-delete': '0', 'cmd-pause-tube': '0', 'pause': '0', 'pause-time-left': '0'}
+[A-producer] > 'stats-tube beta'
+[A-producer] < OK 264 sha256=0a0fce57b754 len=264 body=b'---\nname: "beta"\ncurrent-jobs-urgent: 1\ncurrent-jobs-ready: 1\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ntotal-jobs: 1\ncurrent-using: 0\ncurrent-watching: 0\ncurrent-waiting: 0\ncmd-delete: 0\ncmd-pause-tube: 0\npause: 0\npause-time-left: 0\n'
+[A-producer] stats-tube beta beta {'name': '"beta"', 'current-jobs-urgent': '1', 'current-jobs-ready': '1', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'total-jobs': '1', 'current-using': '0', 'current-watching': '0', 'current-waiting': '0', 'cmd-delete': '0', 'cmd-pause-tube': '0', 'pause': '0', 'pause-time-left': '0'}
+[A-producer] > 'stats'
+[A-producer] < OK 987 sha256=ed1f7883a206 len=987 body=b'---\ncurrent-jobs-urgent: 4\ncurrent-jobs-ready: 4\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 4\ncmd-peek: 0\ncmd-peek-ready: 2\ncmd-peek-delayed: 2\ncmd-peek-buried: 2\ncmd-reserve: 0\ncmd-reserve-with-timeout: 0\ncmd-delete: 0\ncmd-release: 0\ncmd-use: 9\ncmd-watch: 0\ncmd-ignore: 0\ncmd-bury: 0\ncmd-kick: 0\ncmd-touch: 0\ncmd-stats: 2\ncmd-stats-job: 1\ncmd-stats-tube: 2\ncmd-list-tubes: 1\ncmd-list-tube-used: 1\ncmd-list-tubes-watched: 0\ncmd-pause-tube: 0\njob-timeouts: 0\ntotal-jobs: 4\nmax-job-size: 65535\ncurrent-tubes: 3\ncurrent-connections: 2\ncurrent-producers: 1\ncurrent-workers: 0\ncurrent-waiting: 0\ntotal-connections: 2\npid: 1\nversion: "1.13"\nrusage-utime: 0.006341\nrusage-stime: 0.002176\nuptime: 0\nbinlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\nbinlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: false\nid: 0de9f249169503dc\nhostname: "25575f05e1a6"\nos: "#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"\nplatform: "aarch64"\n'
+[A-producer] stats after puts {'current-jobs-urgent': '4', 'current-jobs-ready': '4', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '4', 'cmd-peek': '0', 'cmd-peek-ready': '2', 'cmd-peek-delayed': '2', 'cmd-peek-buried': '2', 'cmd-reserve': '0', 'cmd-reserve-with-timeout': '0', 'cmd-delete': '0', 'cmd-release': '0', 'cmd-use': '9', 'cmd-watch': '0', 'cmd-ignore': '0', 'cmd-bury': '0', 'cmd-kick': '0', 'cmd-touch': '0', 'cmd-stats': '2', 'cmd-stats-job': '1', 'cmd-stats-tube': '2', 'cmd-list-tubes': '1', 'cmd-list-tube-used': '1', 'cmd-list-tubes-watched': '0', 'cmd-pause-tube': '0', 'job-timeouts': '0', 'total-jobs': '4', 'max-job-size': '65535', 'current-tubes': '3', 'current-connections': '2', 'current-producers': '1', 'current-workers': '0', 'current-waiting': '0', 'total-connections': '2', 'pid': '1', 'version': '"1.13"', 'rusage-utime': '0.006341', 'rusage-stime': '0.002176', 'uptime': '0', 'binlog-oldest-index': '0', 'binlog-current-index': '0', 'binlog-records-migrated': '0', 'binlog-records-written': '0', 'binlog-max-size': '10485760', 'draining': 'false', 'id': '0de9f249169503dc', 'hostname': '"25575f05e1a6"', 'os': '"#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"', 'platform': '"aarch64"'}
+stats after puts total-jobs=4 current-jobs=None
+[A-producer] > 'stats-tube nosuchtube123'
+[A-producer] < 'NOT_FOUND'
+stats-tube unknown reply='NOT_FOUND' (observe)
+[A-producer] > 'list-tubes'
+[A-producer] < OK 29 sha256=96fe62915447 len=29 body=b'---\n- default\n- alpha\n- beta\n'
+list-tubes after body=b'---\n- default\n- alpha\n- beta\n'
+list-tubes contains alpha=True beta=True
+[B-worker] > 'watch alpha'
+[B-worker] < 'WATCHING 2'
+[B-worker] EXPECT OK watch alpha
+[B-worker] > 'ignore default'
+[B-worker] < 'WATCHING 1'
+[B-worker] EXPECT OK ignore default
+[B-worker] > 'reserve-with-timeout 1'
+[B-worker] < RESERVED 2 10 sha256=fa2df0ba517e len=10 body=b'alpha-high'
+reserve reply=RESERVED 2 10 expect 2
+[B-worker] > 'delete 2'
+[B-worker] < 'DELETED'
+[B-worker] EXPECT OK 
+[B-worker] > 'reserve-with-timeout 1'
+[B-worker] < RESERVED 3 9 sha256=fbce65d8487a len=9 body=b'alpha-mid'
+reserve reply=RESERVED 3 9 expect 3
+[B-worker] > 'delete 3'
+[B-worker] < 'DELETED'
+[B-worker] EXPECT OK 
+[B-worker] > 'reserve-with-timeout 1'
+[B-worker] < RESERVED 1 9 sha256=3ad6333ffe68 len=9 body=b'alpha-low'
+reserve reply=RESERVED 1 9 expect 1
+[B-worker] > 'delete 1'
+[B-worker] < 'DELETED'
+[B-worker] EXPECT OK 
+order=['RESERVED 2 10', 'RESERVED 3 9', 'RESERVED 1 9']
+[A-producer] > 'use beta'
+[A-producer] < 'USING beta'
+[A-producer] EXPECT OK 
+[A-producer] > 'peek 4'
+[A-producer] < FOUND 4 24 sha256=c67b14ee986b len=24 body=b'beta-job\x00\xffbinary\r\ninside'
+[A-producer] > 'peek-ready'
+[A-producer] < FOUND 4 24 sha256=c67b14ee986b len=24 body=b'beta-job\x00\xffbinary\r\ninside'
+[B-worker] > 'watch beta'
+[B-worker] < 'WATCHING 2'
+[B-worker] EXPECT OK watch beta second
+[B-worker] > 'ignore alpha'
+[B-worker] < 'WATCHING 1'
+[B-worker] EXPECT OK ignore alpha
+[B-worker] > 'ignore beta'
+[B-worker] < 'NOT_IGNORED'
+ignore last tube beta reply='NOT_IGNORED' (observe; protocol expects WATCHING 1? or error)
+[B-worker] > 'reserve-with-timeout 1'
+[B-worker] < RESERVED 4 24 sha256=c67b14ee986b len=24 body=b'beta-job\x00\xffbinary\r\ninside'
+b reserve after ignore-last attempt reply='RESERVED 4 24' body=b'beta-job\x00\xffbinary\r\ninside'
+[B-worker] > 'delete 4'
+[B-worker] < 'DELETED'
+[B-worker] EXPECT OK 
+[A-producer] > 'use tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt'
+[A-producer] < 'USING tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt'
+use 200-char tube reply='USING tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt'
+[A-producer] > 'use ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt'
+[A-producer] < 'BAD_FORMAT'
+use 201-char tube reply='BAD_FORMAT' (observe)
+[A-producer] > 'use a b'
+[A-producer] < 'BAD_FORMAT'
+use 'a b' reply='BAD_FORMAT'
+[A-producer] > 'stats'
+[A-producer] < OK 988 sha256=1d563dc88416 len=988 body=b'---\ncurrent-jobs-urgent: 0\ncurrent-jobs-ready: 0\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 4\ncmd-peek: 1\ncmd-peek-ready: 3\ncmd-peek-delayed: 2\ncmd-peek-buried: 2\ncmd-reserve: 0\ncmd-reserve-with-timeout: 4\ncmd-delete: 4\ncmd-release: 0\ncmd-use: 11\ncmd-watch: 2\ncmd-ignore: 3\ncmd-bury: 0\ncmd-kick: 0\ncmd-touch: 0\ncmd-stats: 3\ncmd-stats-job: 1\ncmd-stats-tube: 3\ncmd-list-tubes: 2\ncmd-list-tube-used: 1\ncmd-list-tubes-watched: 0\ncmd-pause-tube: 0\njob-timeouts: 0\ntotal-jobs: 4\nmax-job-size: 65535\ncurrent-tubes: 3\ncurrent-connections: 2\ncurrent-producers: 1\ncurrent-workers: 1\ncurrent-waiting: 0\ntotal-connections: 2\npid: 1\nversion: "1.13"\nrusage-utime: 0.006543\nrusage-stime: 0.002176\nuptime: 0\nbinlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\nbinlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: false\nid: 0de9f249169503dc\nhostname: "25575f05e1a6"\nos: "#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"\nplatform: "aarch64"\n'
+[A-producer] stats end J1 {'current-jobs-urgent': '0', 'current-jobs-ready': '0', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '4', 'cmd-peek': '1', 'cmd-peek-ready': '3', 'cmd-peek-delayed': '2', 'cmd-peek-buried': '2', 'cmd-reserve': '0', 'cmd-reserve-with-timeout': '4', 'cmd-delete': '4', 'cmd-release': '0', 'cmd-use': '11', 'cmd-watch': '2', 'cmd-ignore': '3', 'cmd-bury': '0', 'cmd-kick': '0', 'cmd-touch': '0', 'cmd-stats': '3', 'cmd-stats-job': '1', 'cmd-stats-tube': '3', 'cmd-list-tubes': '2', 'cmd-list-tube-used': '1', 'cmd-list-tubes-watched': '0', 'cmd-pause-tube': '0', 'job-timeouts': '0', 'total-jobs': '4', 'max-job-size': '65535', 'current-tubes': '3', 'current-connections': '2', 'current-producers': '1', 'current-workers': '1', 'current-waiting': '0', 'total-connections': '2', 'pid': '1', 'version': '"1.13"', 'rusage-utime': '0.006543', 'rusage-stime': '0.002176', 'uptime': '0', 'binlog-oldest-index': '0', 'binlog-current-index': '0', 'binlog-records-migrated': '0', 'binlog-records-written': '0', 'binlog-max-size': '10485760', 'draining': 'false', 'id': '0de9f249169503dc', 'hostname': '"25575f05e1a6"', 'os': '"#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"', 'platform': '"aarch64"'}
+[A-producer] close/disconnect
+[B-worker] close/disconnect
+PASS JOURNEY 1 (with candidates listed)
+=== JOURNEY 2: WAL counters/delay/state across TWO restarts ===
+$ docker volume create --label exploration=et-20261205-d256cac5 et-20261205-d256cac5-j2-data exit= 0
+et-20261205-d256cac5-j2-data
+$ docker run -d --name et-20261205-d256cac5-j2 --label exploration=et-20261205-d256cac5 -p 127.0.0.1::11300 -v et-20261205-d256cac5-j2-data:/data et-20261205-d256cac5:local beanstalkd -b /data -f 0 exit= 0
+ffbbfbd83c09ae3b20e53d2351d5256c5cc5b72acd4dbf5b6e53f8374ff1e973
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j2 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32771"}]}
+[A] A connected port=32771
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j2 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32771"}]}
+[B] B connected port=32771
+[A] > 'use main'
+[A] < 'USING main'
+[A] EXPECT OK 
+[A] > put 5 0 30 10 sha=6d5cfd33736f ready
+[A] < 'INSERTED 1'
+[A] > put 20 3 30 12 sha=1bbf4ce11ae1 delayed
+[A] < 'INSERTED 2'
+[A] > put 30 0 30 13 sha=1b462c8318d5 to-release-delayed
+[A] < 'INSERTED 3'
+[A] > put 40 0 30 11 sha=cd62f558535c to-bury
+[A] < 'INSERTED 4'
+[A] > put 50 0 1 8 sha=c45f25e5f38a ttr
+[A] < 'INSERTED 5'
+[B] > 'watch main'
+[B] < 'WATCHING 2'
+[B] EXPECT OK 
+[B] > 'ignore default'
+[B] < 'WATCHING 1'
+[B] EXPECT OK 
+[B] > 'reserve-job 1'
+[B] < RESERVED 1 10 sha256=6d5cfd33736f len=10 body=b'ready-body'
+reserve-job jr RESERVED 1 10
+[B] > 'release 1 7 0'
+[B] < 'RELEASED'
+[B] EXPECT OK 
+[B] > 'reserve-job 3'
+[B] < RESERVED 3 13 sha256=1b462c8318d5 len=13 body=b'released-body'
+reserve-job jx RESERVED 3 13
+[B] > 'release 3 33 2'
+[B] < 'RELEASED'
+[B] EXPECT OK 
+[B] > 'reserve-job 4'
+[B] < RESERVED 4 11 sha256=cd62f558535c len=11 body=b'buried-body'
+reserve-job jb RESERVED 4 11
+[B] > 'bury 4 44'
+[B] < 'BURIED'
+[B] EXPECT OK 
+[B] > 'reserve-job 5'
+[B] < RESERVED 5 8 sha256=c45f25e5f38a len=8 body=b'ttr-body'
+reserve-job jt RESERVED 5 8
+[B] > 'stats-job 5'
+[B] < OK 143 sha256=024547d04783 len=143 body=b'---\nid: 5\ntube: "main"\nstate: ready\npri: 50\nage: 1\ndelay: 0\nttr: 1\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 1\nreleases: 0\nburies: 0\nkicks: 0\n'
+[B] stats-job 5 jt before restart (should be ready, timeouts>=1) {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '1', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}
+jt state before restart {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '1', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}
+[A] > put 60 0 30 11 sha=60f7cac50383 to-kick
+[A] < 'INSERTED 6'
+[B] > 'reserve-job 6'
+[B] < RESERVED 6 11 sha256=60f7cac50383 len=11 body=b'kicked-body'
+reserve-job jk RESERVED 6 11
+[B] > 'bury 6 61'
+[B] < 'BURIED'
+[B] EXPECT OK 
+[B] > 'kick-job 6'
+[B] < 'KICKED'
+[B] EXPECT OK 
+[A] > 'stats-job 1'
+[A] < OK 143 sha256=ff34968b9108 len=143 body=b'---\nid: 1\ntube: "main"\nstate: ready\npri: 7\nage: 1\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 1\nburies: 0\nkicks: 0\n'
+[A] stats-job 1 before restart jr {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}
+[A] > 'stats-job 2'
+[A] < OK 146 sha256=21d69fffbc2c len=146 body=b'---\nid: 2\ntube: "main"\nstate: delayed\npri: 20\nage: 1\ndelay: 3\nttr: 30\ntime-left: 1\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+[A] stats-job 2 before restart jd {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '1', 'delay': '3', 'ttr': '30', 'time-left': '1', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+[A] > 'stats-job 3'
+[A] < OK 146 sha256=08a57e2420a3 len=146 body=b'---\nid: 3\ntube: "main"\nstate: delayed\npri: 33\nage: 1\ndelay: 2\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 1\nburies: 0\nkicks: 0\n'
+[A] stats-job 3 before restart jx {'id': '3', 'tube': '"main"', 'state': 'delayed', 'pri': '33', 'age': '1', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}
+[A] > 'stats-job 4'
+[A] < OK 145 sha256=31e26c3bb680 len=145 body=b'---\nid: 4\ntube: "main"\nstate: buried\npri: 44\nage: 1\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 0\n'
+[A] stats-job 4 before restart jb {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}
+[A] > 'stats-job 5'
+[A] < OK 143 sha256=024547d04783 len=143 body=b'---\nid: 5\ntube: "main"\nstate: ready\npri: 50\nage: 1\ndelay: 0\nttr: 1\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 1\nreleases: 0\nburies: 0\nkicks: 0\n'
+[A] stats-job 5 before restart jt {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '1', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}
+[A] > 'stats-job 6'
+[A] < OK 144 sha256=7c8a187f52c6 len=144 body=b'---\nid: 6\ntube: "main"\nstate: ready\npri: 61\nage: 0\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 1\n'
+[A] stats-job 6 before restart jk {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}
+SNAP before {1: {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 2: {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '1', 'delay': '3', 'ttr': '30', 'time-left': '1', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}, 3: {'id': '3', 'tube': '"main"', 'state': 'delayed', 'pri': '33', 'age': '1', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 4: {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}, 5: {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '1', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}, 6: {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}}
+[A] > put 1 0 30 13 sha=8f90f57d6aa2 reserved-across-restart
+[A] < 'INSERTED 7'
+[B] > 'reserve-job 7'
+[B] < RESERVED 7 13 sha256=8f90f57d6aa2 len=13 body=b'reserved-body'
+reserve-job jres RESERVED 7 13
+[A] > 'stats-job 7'
+[A] < OK 147 sha256=fef8207d41b4 len=147 body=b'---\nid: 7\ntube: "main"\nstate: reserved\npri: 1\nage: 0\ndelay: 0\nttr: 30\ntime-left: 29\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+[A] stats-job 7 jres before restart (reserved) {'id': '7', 'tube': '"main"', 'state': 'reserved', 'pri': '1', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '29', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+jres snap {'id': '7', 'tube': '"main"', 'state': 'reserved', 'pri': '1', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '29', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+[A] close/disconnect
+$ docker restart -t 3 et-20261205-d256cac5-j2 exit= 0
+et-20261205-d256cac5-j2
+[B] close/disconnect
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j2 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32772"}]}
+[A2] A2 connected port=32772
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j2 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32772"}]}
+[B2] B2 connected port=32772
+[A2] > 'use main'
+[A2] < 'USING main'
+[A2] EXPECT OK 
+[B2] > 'watch main'
+[B2] < 'WATCHING 2'
+[B2] EXPECT OK 
+[B2] > 'ignore default'
+[B2] < 'WATCHING 1'
+[B2] EXPECT OK 
+[A2] > 'stats-job 1'
+[A2] < OK 143 sha256=e884c47e8a3d len=143 body=b'---\nid: 1\ntube: "main"\nstate: ready\npri: 7\nage: 2\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 1\nburies: 0\nkicks: 0\n'
+[A2] stats-job 1 after restart1 {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}
+[A2] > 'stats-job 2'
+[A2] < OK 146 sha256=fe2fd3a385be len=146 body=b'---\nid: 2\ntube: "main"\nstate: delayed\npri: 20\nage: 2\ndelay: 3\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+[A2] stats-job 2 after restart1 {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+[A2] > 'stats-job 3'
+[A2] < OK 144 sha256=048141f76e45 len=144 body=b'---\nid: 3\ntube: "main"\nstate: ready\npri: 33\nage: 2\ndelay: 2\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 1\nburies: 0\nkicks: 0\n'
+[A2] stats-job 3 after restart1 {'id': '3', 'tube': '"main"', 'state': 'ready', 'pri': '33', 'age': '2', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}
+[A2] > 'stats-job 4'
+[A2] < OK 145 sha256=84454a3f8686 len=145 body=b'---\nid: 4\ntube: "main"\nstate: buried\npri: 44\nage: 2\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 0\n'
+[A2] stats-job 4 after restart1 {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}
+[A2] > 'stats-job 5'
+[A2] < OK 143 sha256=c3517b90d7b4 len=143 body=b'---\nid: 5\ntube: "main"\nstate: ready\npri: 50\nage: 2\ndelay: 0\nttr: 1\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 1\nreleases: 0\nburies: 0\nkicks: 0\n'
+[A2] stats-job 5 after restart1 {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '2', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}
+[A2] > 'stats-job 6'
+[A2] < OK 144 sha256=9e9f56b6f4c3 len=144 body=b'---\nid: 6\ntube: "main"\nstate: ready\npri: 61\nage: 1\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 1\n'
+[A2] stats-job 6 after restart1 {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}
+[A2] > 'stats-job 7'
+[A2] < OK 143 sha256=8fbe671a2954 len=143 body=b'---\nid: 7\ntube: "main"\nstate: ready\npri: 1\nage: 1\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+[A2] stats-job 7 after restart1 {'id': '7', 'tube': '"main"', 'state': 'ready', 'pri': '1', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+SNAP after1 {1: {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 2: {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}, 3: {'id': '3', 'tube': '"main"', 'state': 'ready', 'pri': '33', 'age': '2', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 4: {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}, 5: {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '2', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}, 6: {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}, 7: {'id': '7', 'tube': '"main"', 'state': 'ready', 'pri': '1', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}}
+[A2] close/disconnect
+[B2] close/disconnect
+$ docker restart -t 3 et-20261205-d256cac5-j2 exit= 0
+et-20261205-d256cac5-j2
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j2 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32773"}]}
+[A3] A3 connected port=32773
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j2 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32773"}]}
+[B3] B3 connected port=32773
+[A3] > 'use main'
+[A3] < 'USING main'
+[A3] EXPECT OK 
+[A3] > 'stats-job 1'
+[A3] < OK 143 sha256=e884c47e8a3d len=143 body=b'---\nid: 1\ntube: "main"\nstate: ready\npri: 7\nage: 2\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 1\nburies: 0\nkicks: 0\n'
+[A3] stats-job 1 after restart2 {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}
+[A3] > 'stats-job 2'
+[A3] < OK 146 sha256=fe2fd3a385be len=146 body=b'---\nid: 2\ntube: "main"\nstate: delayed\npri: 20\nage: 2\ndelay: 3\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+[A3] stats-job 2 after restart2 {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+[A3] > 'stats-job 3'
+[A3] < OK 144 sha256=048141f76e45 len=144 body=b'---\nid: 3\ntube: "main"\nstate: ready\npri: 33\nage: 2\ndelay: 2\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 1\nburies: 0\nkicks: 0\n'
+[A3] stats-job 3 after restart2 {'id': '3', 'tube': '"main"', 'state': 'ready', 'pri': '33', 'age': '2', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}
+[A3] > 'stats-job 4'
+[A3] < OK 145 sha256=84454a3f8686 len=145 body=b'---\nid: 4\ntube: "main"\nstate: buried\npri: 44\nage: 2\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 0\n'
+[A3] stats-job 4 after restart2 {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}
+[A3] > 'stats-job 5'
+[A3] < OK 143 sha256=c3517b90d7b4 len=143 body=b'---\nid: 5\ntube: "main"\nstate: ready\npri: 50\nage: 2\ndelay: 0\nttr: 1\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 1\nreleases: 0\nburies: 0\nkicks: 0\n'
+[A3] stats-job 5 after restart2 {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '2', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}
+[A3] > 'stats-job 6'
+[A3] < OK 144 sha256=9e9f56b6f4c3 len=144 body=b'---\nid: 6\ntube: "main"\nstate: ready\npri: 61\nage: 1\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 1\n'
+[A3] stats-job 6 after restart2 {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}
+[A3] > 'stats-job 7'
+[A3] < OK 143 sha256=8fbe671a2954 len=143 body=b'---\nid: 7\ntube: "main"\nstate: ready\npri: 1\nage: 1\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+[A3] stats-job 7 after restart2 {'id': '7', 'tube': '"main"', 'state': 'ready', 'pri': '1', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+SNAP after2 {1: {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 2: {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}, 3: {'id': '3', 'tube': '"main"', 'state': 'ready', 'pri': '33', 'age': '2', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 4: {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}, 5: {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '2', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}, 6: {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}, 7: {'id': '7', 'tube': '"main"', 'state': 'ready', 'pri': '1', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}}
+[A3] > 'peek-buried'
+[A3] < FOUND 4 11 sha256=cd62f558535c len=11 body=b'buried-body'
+[A3] EXPECT OK peek-buried after2 (observe)
+[A3] > 'kick-job 4'
+[A3] < 'KICKED'
+[A3] EXPECT OK 
+[B3] > 'reserve-with-timeout 1'
+[B3] < 'TIMED_OUT'
+drain TIMED_OUT
+[A3] close/disconnect
+[B3] close/disconnect
+PASS JOURNEY 2
+=== JOURNEY 3: ownership, disconnect, TTR handoff, concurrency ===
+$ docker run -d --name et-20261205-d256cac5-j3 --label exploration=et-20261205-d256cac5 -p 127.0.0.1::11300 et-20261205-d256cac5:local beanstalkd exit= 0
+d6c241ae8870bb65ad5b1a3c0dd7863ed508e292de7245d03c065028435d347c
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j3 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32774"}]}
+[A-owner] A-owner connected port=32774
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j3 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32774"}]}
+[B-other] B-other connected port=32774
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j3 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32774"}]}
+[C-third] C-third connected port=32774
+[A-owner] > 'use jobs'
+[A-owner] < 'USING jobs'
+[A-owner] EXPECT OK 
+[A-owner] > put 0 0 2 9 sha=5ae09d66d9a2 ownership
+[A-owner] < 'INSERTED 1'
+[B-other] > 'watch jobs'
+[B-other] < 'WATCHING 2'
+[B-other] EXPECT OK 
+[B-other] > 'ignore default'
+[B-other] < 'WATCHING 1'
+[B-other] EXPECT OK 
+[C-third] > 'watch jobs'
+[C-third] < 'WATCHING 2'
+[C-third] EXPECT OK 
+[C-third] > 'ignore default'
+[C-third] < 'WATCHING 1'
+[C-third] EXPECT OK 
+[A-owner] > 'watch jobs'
+[A-owner] < 'WATCHING 2'
+[A-owner] EXPECT OK 
+[A-owner] > 'ignore default'
+[A-owner] < 'WATCHING 1'
+[A-owner] EXPECT OK 
+[B-other] > 'reserve-with-timeout 1'
+[B-other] < RESERVED 1 9 sha256=5ae09d66d9a2 len=9 body=b'owned-job'
+B reserves RESERVED 1 9
+[A-owner] > 'delete 1'
+[A-owner] < 'NOT_FOUND'
+A delete 1 => 'NOT_FOUND' expected NOT_FOUND
+[C-third] > 'delete 1'
+[C-third] < 'NOT_FOUND'
+C delete 1 => 'NOT_FOUND' expected NOT_FOUND
+[A-owner] > 'release 1 0 0'
+[A-owner] < 'NOT_FOUND'
+A release 1 0 0 => 'NOT_FOUND' expected NOT_FOUND
+[C-third] > 'release 1 0 0'
+[C-third] < 'NOT_FOUND'
+C release 1 0 0 => 'NOT_FOUND' expected NOT_FOUND
+[A-owner] > 'bury 1 0'
+[A-owner] < 'NOT_FOUND'
+A bury 1 0 => 'NOT_FOUND' expected NOT_FOUND
+[C-third] > 'bury 1 0'
+[C-third] < 'NOT_FOUND'
+C bury 1 0 => 'NOT_FOUND' expected NOT_FOUND
+[A-owner] > 'touch 1'
+[A-owner] < 'NOT_FOUND'
+A touch 1 => 'NOT_FOUND' expected NOT_FOUND
+[C-third] > 'touch 1'
+[C-third] < 'NOT_FOUND'
+C touch 1 => 'NOT_FOUND' expected NOT_FOUND
+[C-third] > 'kick-job 1'
+[C-third] < 'NOT_FOUND'
+C kick-job reserved job => 'NOT_FOUND' (observe)
+[B-other] > 'stats-job 1'
+[B-other] < OK 145 sha256=4d90f1f49978 len=145 body=b'---\nid: 1\ntube: "jobs"\nstate: reserved\npri: 0\nage: 0\ndelay: 0\nttr: 2\ntime-left: 1\nfile: 0\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+[B-other] stats-job 1 owner view reserved {'id': '1', 'tube': '"jobs"', 'state': 'reserved', 'pri': '0', 'age': '0', 'delay': '0', 'ttr': '2', 'time-left': '1', 'file': '0', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+waiting TTR expiry 2.5s
+[C-third] > 'reserve-with-timeout 1'
+[C-third] < RESERVED 1 9 sha256=5ae09d66d9a2 len=9 body=b'owned-job'
+C after TTR expiry reserve RESERVED 1 9
+[B-other] > 'delete 1'
+[B-other] < 'NOT_FOUND'
+stale owner B delete after handoff => 'NOT_FOUND' expected NOT_FOUND
+[C-third] > 'delete 1'
+[C-third] < 'DELETED'
+[C-third] EXPECT OK 
+[A-owner] > put 0 0 30 14 sha=8d74e07a02b8 disconnect
+[A-owner] < 'INSERTED 2'
+[B-other] > 'reserve-with-timeout 1'
+[B-other] < RESERVED 2 14 sha256=8d74e07a02b8 len=14 body=b'disconnect-job'
+B reserves disconnect job RESERVED 2 14
+[B-other] close/disconnect
+B disconnected (socket closed)
+$ docker inspect --format {{json .NetworkSettings.Ports}} et-20261205-d256cac5-j3 exit= 0
+{"11300/tcp":[{"HostIp":"127.0.0.1","HostPort":"32774"}]}
+[D-recovery] D-recovery connected port=32774
+[D-recovery] > 'watch jobs'
+[D-recovery] < 'WATCHING 2'
+[D-recovery] EXPECT OK 
+[D-recovery] > 'ignore default'
+[D-recovery] < 'WATCHING 1'
+[D-recovery] EXPECT OK 
+[D-recovery] > 'reserve-with-timeout 1'
+[D-recovery] < RESERVED 2 14 sha256=8d74e07a02b8 len=14 body=b'disconnect-job'
+D after B disconnect reserve RESERVED 2 14
+[D-recovery] > 'delete 2'
+[D-recovery] < 'DELETED'
+[D-recovery] EXPECT OK 
+[A-owner] > put 0 0 30 8 sha=05fcca43cc26 race
+[A-owner] < 'INSERTED 3'
+[C-third] > 'reserve-with-timeout 0'
+[C-third] < RESERVED 3 8 sha256=05fcca43cc26 len=8 body=b'race-job'
+[D-recovery] > 'reserve-with-timeout 0'
+[D-recovery] < 'TIMED_OUT'
+concurrent seq C='RESERVED 3 8' D='TIMED_OUT' exactly one should succeed
+[C-third] > 'delete 3'
+[C-third] < 'DELETED'
+[C-third] EXPECT OK 
+[A-owner] > put 10 0 30 6 sha=fa4785696745 fifo0
+[A-owner] < 'INSERTED 4'
+[A-owner] > put 10 0 30 6 sha=c42ebfae2bad fifo1
+[A-owner] < 'INSERTED 5'
+[A-owner] > put 10 0 30 6 sha=8ffce3dac61c fifo2
+[A-owner] < 'INSERTED 6'
+[D-recovery] > 'reserve-with-timeout 1'
+[D-recovery] < RESERVED 4 6 sha256=fa4785696745 len=6 body=b'fifo-0'
+[D-recovery] > 'delete 4'
+[D-recovery] < 'DELETED'
+[D-recovery] EXPECT OK 
+[D-recovery] > 'reserve-with-timeout 1'
+[D-recovery] < RESERVED 5 6 sha256=c42ebfae2bad len=6 body=b'fifo-1'
+[D-recovery] > 'delete 5'
+[D-recovery] < 'DELETED'
+[D-recovery] EXPECT OK 
+[D-recovery] > 'reserve-with-timeout 1'
+[D-recovery] < RESERVED 6 6 sha256=8ffce3dac61c len=6 body=b'fifo-2'
+[D-recovery] > 'delete 6'
+[D-recovery] < 'DELETED'
+[D-recovery] EXPECT OK 
+FIFO put=[4, 5, 6] got=[4, 5, 6] expected insertion order
+[A-owner] close/disconnect
+[C-third] close/disconnect
+[D-recovery] close/disconnect
+PASS JOURNEY 3
+CANDIDATES total=0
+END PASS
+CLEANUP start
+--- logs et-20261205-d256cac5-j1 ---
+
+
+--- logs et-20261205-d256cac5-j2 ---
+
+
+--- logs et-20261205-d256cac5-j3 ---
+
+
+verify container: 'CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES'
+verify vol: 'DRIVER    VOLUME NAME'
+verify image: 'IMAGE   ID             DISK USAGE   CONTENT SIZE   EXTRA'
+CLEANUP done
+FINAL candidates=[]
