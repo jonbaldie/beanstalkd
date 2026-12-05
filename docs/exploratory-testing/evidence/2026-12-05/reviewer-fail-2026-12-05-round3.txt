@@ -1,0 +1,1140 @@
+Reading additional input from stdin...
+OpenAI Codex v0.174.0
+--------
+workdir: /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+model: gpt-6.2-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 01a243f3-ddbd-7b73-8638-f4fff67ba7e2
+--------
+user
+You are an INDEPENDENT reviewer, third and final round. Prior rounds returned FAIL: round 1 for an unproven 7/7 drain (missing watch), misattributed kick-job, unverified cleanup; round 2 for cleanup evidence leaving one build tag unproven, plus two stale-wording nits, a driver assertion claim, and build.log unlinked. Fixes for all of those were then merged. Verify they actually landed and are evidence-backed; do not trust fix descriptions. Also correct your earlier mistake — the Codex verdict itself must now be fresh.
+
+Work in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd (branch master, expected HEAD 35adc221b087afd3fa3070045fa37e65b3635451). You are READ-ONLY: do not edit, commit, push, or create/delete GitHub issues/comments. Use only read commands (git show/log, gh view/list, ls, grep, python read-only). If you need a temp file, create it only with: mktemp -d "$TMPDIR/et.XXXXXX". Your final message is the verdict.
+
+Verify each checklist independently, citing concrete evidence (file:line, commit, command output). End with exactly one line: VERDICT: PASS | VERDICT: PASS+NOTES | VERDICT: FAIL. Before that, list PASS/FAIL per item.
+
+1. Report + index + ALL linked evidence files present (evidence/2026-12-05/ includes journeys.py, transcript.txt, replay_delayed.py/.txt, replay_pause_touch.py/.txt, cleanup.txt, build.log, reviewer-fail round 1 and round 2 logs). Every link from the report's evidence line resolves.
+2. Journey 2 drain proven 7/7 (watch before drain, per-job bodies, drained total=7, deletes) — cite transcript/driver lines.
+3. kick-job attribution fixed (C only), three driver faults disclosed as non-product, candidate table outcomes current (reserves replay in replay_delayed with assert, #70 link), acknowledged FAIL-round fixes described.
+4. No confirmed bugs claimed; none filed (gh search created:2026-12-05 empty); cited prior issues exist; no confirmed unfiled bug in evidence.
+5. Blocked/unexplored + limitations explicit.
+6. Cleanup: single-scratch + /tmp deviation disclosed and corrected; cleanup.txt contains explicit final post-removal lookups for containers, volumes, AND images (including the retry tag from build.log); git status clean. If your sandbox denies the docker socket, say "unverifiable from sandbox" but judge on the captured file content, not on re-running docker.
+7. Landing: PR #115/#116/#117/#118 MERGED, HEAD == expected, local == origin/master, CI success on this exact HEAD.
+
+PASS only if every checklist passes with no residual gaps. PASS+NOTES if goal satisfied with non-blocking observations. FAIL on any concrete gap (cite it). Be concise; do not invent data you did not see.
+codex
+I’ll use the code-review skill to check the landed files, then verify the GitHub issues, merges, and CI run against the exact commit. I’ll base this verdict on what I can read in this round.
+exec
+/bin/zsh -lc 'cat /Users/jonathanbaldie/.agents/skills/code-review/SKILL.md' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+---
+name: code-review
+description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"."
+---
+
+Two-axis review of the diff between `HEAD` and a fixed point the user supplies:
+
+- **Standards**: does the code conform to this repo's documented coding standards?
+- **Spec**: does the code faithfully implement the originating issue / spec?
+
+Both axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
+
+The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
+
+## Process
+
+### 1. Pin the fixed point
+
+Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
+
+Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so the comparison is against the merge-base). Also note the list of commits via `git log <fixed-point>..HEAD --oneline`.
+
+Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
+
+### 2. Identify the spec source
+
+Look for the originating spec, in this order:
+
+1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in the tracker doc.
+2. A path the user passed as an argument.
+3. A spec file under `docs/`, `specs/`, or `.scratch/` matching the branch name or feature.
+4. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
+
+### 3. Identify the standards sources
+
+Search the repo for every file that documents how code should be written. When `CODING_STANDARDS.md` or `CONTRIBUTING.md` exists, it must be on the list.
+
+On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
+
+- **The repo overrides.** A documented repo standard always wins; where it endorses something the baseline would flag, suppress the smell.
+- **Always a judgement call.** Each smell is a labelled heuristic ("possible Feature Envy"), never a hard violation. Like any standard here, skip anything tooling already enforces.
+
+Each smell reads *what it is* → *how to fix*; match it against the diff:
+
+- **Mysterious Name**: a function, variable, or type whose name doesn't reveal what it does or holds. → rename it; if no honest name comes, the design's murky.
+- **Duplicated Code**: the same logic shape appears in more than one hunk or file in the change. → extract the shared shape, call it from both.
+- **Feature Envy**: a method that reaches into another object's data more than its own. → move the method onto the data it envies.
+- **Data Clumps**: the same few fields or params keep travelling together (a type wanting to be born). → bundle them into one type, pass that.
+- **Primitive Obsession**: a primitive or string standing in for a domain concept that deserves its own type. → give the concept its own small type.
+- **Repeated Switches**: the same `switch`/`if`-cascade on the same type recurs across the change. → replace with polymorphism, or one map both sites share.
+- **Shotgun Surgery**: one logical change forces scattered edits across many files in the diff. → gather what changes together into one module.
+- **Divergent Change**: one file or module is edited for several unrelated reasons. → split so each module changes for one reason.
+- **Speculative Generality**: abstraction, parameters, or hooks added for needs the spec doesn't have. → delete it; inline back until a real need shows.
+- **Message Chains**: long `a.b().c().d()` navigation the caller shouldn't depend on. → hide the walk behind one method on the first object.
+- **Middle Man**: a class or function that mostly just delegates onward. → cut it, call the real target direct.
+- **Refused Bequest**: a subclass or implementer that ignores or overrides most of what it inherits. → drop the inheritance, use composition.
+
+### 4. Spawn both sub-agents in parallel
+
+Issue both sub-agent calls together, in the foreground, and aggregate the reports they return.
+
+**Standards sub-agent prompt** should include:
+
+- The full diff command and commit list.
+- The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
+- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
+
+**Spec sub-agent prompt** should include:
+
+- The diff command and commit list.
+- The path or fetched contents of the spec.
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
+
+If the spec is missing, skip the Spec sub-agent and note this in the final report.
+
+### 5. Aggregate
+
+Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
+
+End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
+
+## Why two axes
+
+A change can pass one axis and fail the other:
+
+- Code that follows every standard but implements the wrong thing → **Standards pass, Spec fail.**
+- Code that does exactly what the issue asked but breaks the project's conventions → **Spec pass, Standards fail.**
+
+Reporting them separately stops one axis from masking the other.
+
+exec
+/bin/zsh -lc 'git rev-parse HEAD refs/remotes/origin/master' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+35adc221b087afd3fa3070045fa37e65b3635451
+35adc221b087afd3fa3070045fa37e65b3635451
+
+exec
+/bin/zsh -lc 'git --no-optional-locks status --short --branch' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+## master...origin/master
+
+exec
+/bin/zsh -lc "rg --files --hidden -g '"'!.git'"' -g '*2026-12-05*' -g '**/2026-12-05/**' -g '*explor*'" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt
+docs/exploratory-testing/evidence/2026-12-05/build.log
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py
+docs/exploratory-testing/evidence/2026-12-05/replay_pause_touch.py
+docs/exploratory-testing/evidence/2026-12-05/replay_pause_touch.txt
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05.txt
+docs/exploratory-testing/evidence/2026-12-05/journeys.py
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt
+docs/exploratory-testing/2026-12-05-beanstalkd-afk.md
+
+exec
+/bin/zsh -lc 'git log -12 --oneline --decorate' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+35adc22 (HEAD -> master, origin/master, origin/HEAD) Merge pull request #118 from jonbaldie/docs/explore-2026-12-05-round2-fix
+866cd9f (origin/docs/explore-2026-12-05-round2-fix) docs(explore): fix round-2 cleanup evidence and stale wording
+837276a Merge pull request #117 from jonbaldie/docs/explore-2026-12-05-drain-fix
+5c700ab (origin/docs/explore-2026-12-05-drain-fix) docs(explore): fix Journey 2 drain driver, rerun 7/7, disclose Codex FAIL
+8ed7a57 Merge pull request #116 from jonbaldie/docs/explore-2026-12-05-amend
+b50a0ed (origin/docs/explore-2026-12-05-amend) docs(explore): disclose review-step /tmp deviation and rerun in scratch
+a803a2b Merge pull request #115 from jonbaldie/docs/exploratory-2026-12-05
+bb5006a (origin/docs/exploratory-2026-12-05) docs(explore): 2026-12-05 AFK pass — tube, persistence counters, ownership (no bugs)
+9610224 (tag: v1.0.13) chore(release): prepare v1.0.13 (#114)
+5e0272b fix(wal): skip oversized records on replay instead of dropping later jobs (#113)
+c999c6b fix(image): upgrade build-stage packages and guard zlib 1.4 (#109) (#111)
+a4638b4 refactor(tests): unify WAL replay persistence conformance seam (#110)
+
+exec
+/bin/zsh -lc "rg -n '"'^'"' docs/exploratory-testing/2026-12-05-beanstalkd-afk.md" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+1:# Exploratory testing — beanstalkd AFK pass
+2:
+3:Date: 2026-12-05
+4:
+5:## Build and starting state
+6:
+7:- Repository: `jonbaldie/beanstalkd`, `master` at `9610224` (`v1.0.13`).
+8:- Image: locally built from the repo `Dockerfile` (pinned upstream v1.13 source, checksum-verified; Alpine packages resolved at build time — the project has no dependency lockfile, so the frozen-install rule has no lockfile to apply). `stats` reported `version: "1.13"`, image user `beanstalk`, exposed port `11300`.
+9:- Each journey used fresh, labelled containers on ephemeral loopback ports (`127.0.0.1::11300`, port re-queried after `docker restart`). The persistence journey used a fresh named volume at `/data` with `beanstalkd -b /data -f 0`.
+10:- Driver: raw TCP socket clients speaking the beanstalkd text protocol. Each transcript line names the client (`A-producer`, `B-worker`, …) and shows the command sent and the reply received; bodies are shown as bytes and by SHA-256 prefix. The driver registered every container, volume and image before creation and removed them in `finally`.
+11:- Temporary scripts, fixtures and logs were kept for the whole run in one scratch directory created with `mktemp -d "$TMPDIR/et.XXXXXX"`. Nothing was written outside that directory during exploration. The published copies below are the shipped evidence, not temp files. One deviation occurred in the later review step (see below); exploration itself had none.
+12:
+13:## Journeys exercised
+14:
+15:### 1. Tube inspection, peek/stats, and priority ordering
+16:
+17:Goal: a producer and a worker using the documented tube commands (`use`, `watch`, `ignore`, `peek*`, `stats`, `stats-tube`, `stats-job`, `list-tubes`, `list-tube-used`, `reserve-with-timeout`) can see the right jobs in the right order.
+18:
+19:Observed:
+20:
+21:- `put` of three `alpha` jobs (priorities 100, 10, 50) and one `beta` job with a binary body (`\x00\xff\r\n` inside) returned `INSERTED 1..4`.
+22:- `peek-ready` returned the highest-priority job per tube (`FOUND 2 10`, `FOUND 4 24`); `peek-buried` and `peek-delayed` returned `NOT_FOUND`. `peek <id>` and `peek-ready` on `beta` returned the exact binary body.
+23:- `stats-job 1` reported `state: ready, pri: 100, tube: "alpha"`; `stats-tube alpha` reported `total-jobs: 3`, `stats-tube beta` reported `total-jobs: 1`; `stats` reported `cmd-put: 4, current-jobs-ready: 4`. `stats-tube nosuchtube123` returned `NOT_FOUND`. `list-tubes` listed `default, alpha, beta`.
+24:- A worker watching only `alpha` reserved in priority order (job 2, then 3, then 1), each `RESERVED …` with the correct body, then `DELETED` each. `ignore` of the last watched tube returned `NOT_IGNORED` and the job stayed reservable. A 200-character tube name was accepted (`USING …`); 201 characters returned `BAD_FORMAT`; `use a b` returned `BAD_FORMAT`.
+25:
+26:No bug was confirmed on this journey.
+27:
+28:### 2. Counters, delay and state across two restarts
+29:
+30:Goal: every job state a worker creates (ready, delayed, released with delay, buried, TTR-expired, buried-then-kicked, in-flight reserved) survives two container restarts on the same volume with its `stats-job` history intact.
+31:
+32:Observed (persistent, `-b /data -f 0`, `use main`):
+33:
+34:- Before the first restart: the ready job was reservable with `pri: 7, reserves: 1, releases: 1`; the delayed job (`delay: 3`) was `delayed` with `time-left: 1`; the released-with-delay job was `delayed` with `pri: 33, releases: 1`; the buried job was `buried` with `pri: 44, buries: 1`; the TTR-expired job was `ready` with `reserves: 1, timeouts: 1`; the buried-then-kicked job was `ready` with `buries: 1, kicks: 1`; the in-flight job was `reserved` with `reserves: 1, time-left: 29`.
+35:- After the first restart: all states were present with the same priorities and (except the in-flight job, see candidates below) the same counters. The buried job was still buried; the TTR job still had `timeouts: 1`. White-box snapshot diffs for the second restart found no counter drift.
+36:- After the second restart and a drain (kick the buried job, then reserve and delete all seven jobs), every body matched what was put. The rerun (below, driver fault 3) recorded `drained total=7 expected=7`, with each drained body printed beside its job id.
+37:
+38:A focused delayed-job replay (10 s delay, 2 s wait, restart) showed `time-left: 7` before and `time-left: 7` after the restart, counting down to `ready` — the remaining delay is preserved, not reset. See the replay evidence below.
+39:
+40:### 3. Ownership, disconnect/TTR handoff, and competing workers
+41:
+42:Goal: only the reserving worker can `delete`/`release`/`bury`/`touch` a reserved job; a disconnect or TTR expiry hands the job to another worker and makes the stale owner powerless; two workers cannot both take one job; same-priority jobs are handed out in insertion order.
+43:
+44:Observed:
+45:
+46:- Worker B reserved the job. `delete`, `release`, `bury`/`touch` from workers A and C, and `kick-job` from worker C, each returned `NOT_FOUND`; `stats-job` still showed `state: reserved`. After the 2 s TTR expired, worker C reserved the same job (`RESERVED 1 9`); worker B's subsequent `delete` returned `NOT_FOUND`; worker C's `delete` returned `DELETED`.
+47:- Worker B reserved a new job and disconnected; worker D reserved the same job immediately (no TTR wait) and deleted it.
+48:- For a single race job, worker C got `RESERVED`, worker D got `TIMED_OUT` — exactly one success. Three same-priority jobs were reserved in insertion order.
+49:
+50:A short supplementary replay confirmed the operator path the main journeys only touched: `pause-tube email 30` returned `PAUSED`, the worker's `reserve-with-timeout 0` returned `TIMED_OUT`, `stats-tube` showed `pause: 30`; `pause-tube email 0` unpaused it and the worker reserved the job; `touch` returned `TOUCHED` and kept the reservation alive past the original TTR.
+51:
+52:Evidence: [journeys.py](evidence/2026-12-05/journeys.py) and [transcript.txt](evidence/2026-12-05/transcript.txt) (three journeys, `CANDIDATES total=0`, `drained total=7 expected=7`); [replay_delayed.py](evidence/2026-12-05/replay_delayed.py) / [replay_delayed.txt](evidence/2026-12-05/replay_delayed.txt); [replay_pause_touch.py](evidence/2026-12-05/replay_pause_touch.py) / [replay_pause_touch.txt](evidence/2026-12-05/replay_pause_touch.txt); [cleanup.txt](evidence/2026-12-05/cleanup.txt); [build.log](evidence/2026-12-05/build.log); [reviewer-fail-2026-12-05.txt](evidence/2026-12-05/reviewer-fail-2026-12-05.txt) and [reviewer-fail-2026-12-05-round2.txt](evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt) (Codex FAIL outputs, preserved diagnostics).
+53:
+54:## Confirmed bugs
+55:
+56:None. No issue was filed.
+57:
+58:Before concluding, open and closed issues were listed and searched (`reserve`, `delay`, `touch`, `pause`, `stats`, `peek`, `watch`, `tube`, `reserves/timeouts/restart`). Existing reports were linked instead of duplicated:
+59:
+60:- [#36](https://github.com/jonbaldie/beanstalkd/issues/36), [#39](https://github.com/jonbaldie/beanstalkd/issues/39), [#40](https://github.com/jonbaldie/beanstalkd/issues/40), [#41](https://github.com/jonbaldie/beanstalkd/issues/41), [#42](https://github.com/jonbaldie/beanstalkd/issues/42), [#48](https://github.com/jonbaldie/beanstalkd/issues/48) — malformed-command grammar (no new malformed case was probed this pass).
+61:- [#61](https://github.com/jonbaldie/beanstalkd/issues/61), [#66](https://github.com/jonbaldie/beanstalkd/issues/66), [#67](https://github.com/jonbaldie/beanstalkd/issues/67), [#70](https://github.com/jonbaldie/beanstalkd/issues/70), [#76](https://github.com/jonbaldie/beanstalkd/issues/76), [#82](https://github.com/jonbaldie/beanstalkd/issues/82), [#107](https://github.com/jonbaldie/beanstalkd/issues/107), [#112](https://github.com/jonbaldie/beanstalkd/issues/112) — WAL replay and counter persistence (covered by Journey 2, no repeat of the fixed cases).
+62:
+63:## Candidates and their lifecycle outcome
+64:
+65:| Candidate | What was seen | Outcome |
+66:| --- | --- | --- |
+67:| In-flight `reserves` resets on restart (Journey 2, job 7: `reserved, reserves: 1` before, `ready, reserves: 0` after) | Same shape as the TTR case that #70 fixed, but the plain-reserve path is never written to the WAL, so replay reloads the `put` record. The 2026-10-03 report already noted "reserve is never persisted upstream" and left it as a product decision inside #70; duplicating it would add no signal. | Not filed; linked to #70. Confirmed by Journey 2 and by the dedicated replay in `replay_delayed.py` (asserted `reserved/reserves=1` → `ready/reserves=0`). |
+68:| Short-delay job showed `state: delayed, time-left: 0` after a restart (Journey 2, job 2) | `time-left` is whole seconds (`(deadline_at - now) / 1e9`), so 0 means "less than a second left", and both snapshots were taken within the same `age: 2` second. The 10 s replay showed correct preservation (7 → 7 → ready). | Rejected: timing resolution, replayed clean. |
+69:| `ignore` of the last watched tube | Returned `NOT_IGNORED` and the job stayed reservable — matches the protocol. | Rejected: expected behaviour. |
+70:| `stats-tube` for an unknown tube, 200/201-character tube names, `use a b` | Returned `NOT_FOUND` / `USING` / `BAD_FORMAT` as the protocol and the 2026-10-10 pass record. | Rejected: expected behaviour. |
+71:
+72:## Driver faults (not product bugs)
+73:
+74:- The first Journey-2 attempt asserted the second reserve would return the second job; a released job with a lower priority value was correctly returned first. The driver was changed to target jobs with `reserve-job` and the journeys were replayed from fresh state; the replay passed (`CANDIDATES total=0`). The failed transcript was overwritten by the passing replay (same file), so only this description is preserved here.
+75:- The delayed replay's second phase used a wrong body length (12 for a 13-byte body) and got `EXPECTED_CRLF`; it stopped before the reserved-counter check. The delayed phase had already passed before that line; the reserved-counter question is answered by Journey 2 instead. The pause/touch replay passed on its first run.
+76:- Independent (Codex) review on the merged tree found a third driver fault: in the original Journey-2 drain the drain client B3 never issued `watch main` after the second restart, so the drain reserved zero jobs, yet the driver still printed `PASS JOURNEY 2` (published transcript `drain TIMED_OUT` then `PASS`). The snapshot assertions before the drain were unaffected, but the claim that all seven bodies were rechecked after the drain was unproven. The report's line about `kick-job` from both A and C was likewise overstated (`kick-job` was only sent by C). Fix: the drain client now watches `main` and ignores `default` before draining, the driver logs `drained total=N expected=7` and records a candidate unless N is 7, and the delayed replay's second half now uses the correct 13-byte body and asserts the observed transition (`reserved/reserves=1` before restart, `ready/reserves=0` after — the #70 known case). All journeys and both replays were rerun from fresh state and now pass with a proven 7/7 drain (see new evidence). The superseded same-session PASS+NOTES comments (PR #115, PR #116) do not count as the independent verdict; the Codex verdict stands as FAIL until the rerun passes a fresh independent check.
+77:
+78:## Blocked and unexplored areas
+79:
+80:- Crash or power-loss recovery (SIGKILL, host crash, WAL corruption) — a `docker restart` is graceful and does not exercise fsync durability. Not explored.
+81:- Shared-volume locking (two daemons on one volume) and drain mode (`SIGUSR1`) — covered in 2026-10-10 / 2026-10-03, not repeated.
+82:- True simultaneous reserve races (two workers sending at the same instant) — Journey 3 ran the competing reserves sequentially, which proves mutual exclusion but not race behaviour under contention.
+83:- Job sizes at the limit with persistence, custom `-z`/`-s` sizes, IPv6 and remote networks, and Docker image packaging checks beyond build/user/port — covered by prior passes and `test.sh`; not repeated.
+84:- Limitations: single host (OrbStack, aarch64), one-second resolution on `age`/`time-left`, and no instrumented (ASan/UBSan) build this pass.
+85:
+86:## Deviation (review step) and correction
+87:
+88:During the independent-review step a transient comment file was written to
+89:`/tmp/review115.md` (outside the scratch dir) and passed via
+90:`--body-file` to `gh pr comment` on PR #115. That file was removed immediately
+91:after the comment was posted (verified absent). The file was review input, not
+92:exploration evidence, and no journey result depends on it. Before claiming
+93:completion the affected review checks were rerun entirely inside a fresh
+94:scratch dir (`mktemp -d "$TMPDIR/et.XXXXXX"`): tips, evidence existence and
+95:claim spot-checks, issue-search (no issue filed 2026-12-05), and Docker
+96:directory emptiness all matched the published report. The scratch dir was
+97:then removed. The landed report text above is corrected to match.
+98:
+99:## Cleanup
+100:
+101:All drivers removed their containers, volumes and images in `finally` and verified absence by label (`docker container ls -a --filter label=exploration=<prefix>` and the volume/image equivalents returned empty). Docker build cache was left in place as shared state. The rerun captured this explicitly in [cleanup.txt](evidence/2026-12-05/cleanup.txt) (label-filtered container/volume/image listings empty, a final post-removal tag lookup empty for the `et-20261205-retry:local` tag recorded in `build.log`, plus a grep over all container/volume/image names empty). The independent reviewer could not verify the Docker state because its sandbox denied the OrbStack socket; the parent session with socket access captured the empty listings. See appended effect checks below.
+102:
+103:## Effect checks
+104:
+105:The rerun/full-journeys script prints its own cleanup verification in each transcript (`CLEANUP done` plus empty label-filtered listings), and the consolidated rerun listings are in [cleanup.txt](evidence/2026-12-05/cleanup.txt):
+106:
+107:```text
+108:$ docker container ls -a --filter label=exploration=et-20261205-retry
+109:(empty)
+110:$ docker volume ls --filter label=exploration=et-20261205-retry
+111:(empty)
+112:$ docker image ls --filter label=exploration=et-20261205-retry
+113:(empty, after the retry image was removed)
+114:$ docker ... ls | grep -E "et-20261205|et-delay|et-pause"
+115:no matching containers / no matching volumes (grep empty)
+116:```
+
+exec
+/bin/zsh -lc "rg -n '"'^'"' docs/exploratory-testing/evidence/2026-12-05/cleanup.txt docs/exploratory-testing/evidence/2026-12-05/build.log" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+docs/exploratory-testing/evidence/2026-12-05/build.log:1:#0 building with "orbstack" instance using docker driver
+docs/exploratory-testing/evidence/2026-12-05/build.log:2:
+docs/exploratory-testing/evidence/2026-12-05/build.log:3:#1 [internal] load build definition from Dockerfile
+docs/exploratory-testing/evidence/2026-12-05/build.log:4:#1 transferring dockerfile: 4.64kB done
+docs/exploratory-testing/evidence/2026-12-05/build.log:5:#1 DONE 0.0s
+docs/exploratory-testing/evidence/2026-12-05/build.log:6:
+docs/exploratory-testing/evidence/2026-12-05/build.log:7:#2 [internal] load metadata for docker.io/library/alpine:latest
+docs/exploratory-testing/evidence/2026-12-05/build.log:8:#2 DONE 0.0s
+docs/exploratory-testing/evidence/2026-12-05/build.log:9:
+docs/exploratory-testing/evidence/2026-12-05/build.log:10:#3 [internal] load .dockerignore
+docs/exploratory-testing/evidence/2026-12-05/build.log:11:#3 transferring context: 2B done
+docs/exploratory-testing/evidence/2026-12-05/build.log:12:#3 DONE 0.0s
+docs/exploratory-testing/evidence/2026-12-05/build.log:13:
+docs/exploratory-testing/evidence/2026-12-05/build.log:14:#4 [build 1/5] FROM docker.io/library/alpine:latest
+docs/exploratory-testing/evidence/2026-12-05/build.log:15:#4 DONE 0.0s
+docs/exploratory-testing/evidence/2026-12-05/build.log:16:
+docs/exploratory-testing/evidence/2026-12-05/build.log:17:#5 [internal] load build context
+docs/exploratory-testing/evidence/2026-12-05/build.log:18:#5 transferring context: 1.75kB done
+docs/exploratory-testing/evidence/2026-12-05/build.log:19:#5 DONE 0.0s
+docs/exploratory-testing/evidence/2026-12-05/build.log:20:
+docs/exploratory-testing/evidence/2026-12-05/build.log:21:#6 [stage-1 2/3] RUN apk add --no-cache beanstalkd     && apk upgrade --no-cache     && mkdir -p /data     && chown beanstalk:daemon /data
+docs/exploratory-testing/evidence/2026-12-05/build.log:22:#6 CACHED
+docs/exploratory-testing/evidence/2026-12-05/build.log:23:
+docs/exploratory-testing/evidence/2026-12-05/build.log:24:#7 [build 2/5] RUN apk add --no-cache gcc musl-dev make patch curl     && apk upgrade --no-cache
+docs/exploratory-testing/evidence/2026-12-05/build.log:25:#7 CACHED
+docs/exploratory-testing/evidence/2026-12-05/build.log:26:
+docs/exploratory-testing/evidence/2026-12-05/build.log:27:#8 [build 3/5] COPY patches/ /patches/
+docs/exploratory-testing/evidence/2026-12-05/build.log:28:#8 CACHED
+docs/exploratory-testing/evidence/2026-12-05/build.log:29:
+docs/exploratory-testing/evidence/2026-12-05/build.log:30:#9 [build 4/5] COPY ct-tests/ /ct-tests/
+docs/exploratory-testing/evidence/2026-12-05/build.log:31:#9 CACHED
+docs/exploratory-testing/evidence/2026-12-05/build.log:32:
+docs/exploratory-testing/evidence/2026-12-05/build.log:33:#10 [build 5/5] RUN /ct-tests/run.sh /tmp/ct-build     && cp /tmp/ct-build/beanstalkd-1.13/beanstalkd /beanstalkd
+docs/exploratory-testing/evidence/2026-12-05/build.log:34:#10 CACHED
+docs/exploratory-testing/evidence/2026-12-05/build.log:35:
+docs/exploratory-testing/evidence/2026-12-05/build.log:36:#11 [stage-1 3/3] COPY --from=build /beanstalkd /usr/bin/beanstalkd
+docs/exploratory-testing/evidence/2026-12-05/build.log:37:#11 CACHED
+docs/exploratory-testing/evidence/2026-12-05/build.log:38:
+docs/exploratory-testing/evidence/2026-12-05/build.log:39:#12 exporting to image
+docs/exploratory-testing/evidence/2026-12-05/build.log:40:#12 exporting layers done
+docs/exploratory-testing/evidence/2026-12-05/build.log:41:#12 writing image sha256:2f769e63184b41987b970f9808ee3c72b687cea009cc62568302fde54d282a9a done
+docs/exploratory-testing/evidence/2026-12-05/build.log:42:#12 naming to docker.io/library/et-20261205-retry:local done
+docs/exploratory-testing/evidence/2026-12-05/build.log:43:#12 DONE 0.0s
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:1:== cleanup verification 2026-12-05 retry ==
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:2:-- build tag recorded in build.log: et-20261205-retry:local --
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:3:-- fixed-journeys prefix et-20261205-retry (pre-removal snapshot) --
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:4:containers:
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:5:volumes:
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:6:images:
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:7:-- replay prefixes present in transcripts --
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:8:/Users/jonathanbaldie/.fleet/events/scratch/a7f027ed1f38d05662eb869808e88835a5a113361cd883e65616f06101898a76/et.B2p2UJ/replay_delayed.txt:et-delay-539b59ba
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:9:/Users/jonathanbaldie/.fleet/events/scratch/a7f027ed1f38d05662eb869808e88835a5a113361cd883e65616f06101898a76/et.B2p2UJ/replay_pause_touch.txt:et-pause-25e5f947
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:10:-- name grep (all containers/volumes) --
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:11:no matching containers (grep empty)
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:12:no matching volumes (grep empty)
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:13:no matching images (grep empty)
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:14:== FINAL post-removal state (round-2 fix capture, tag removal verified) ==
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:15:containers (label filter):
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:16:(end)
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:17:volumes (label filter):
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:18:(end)
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:19:images (label filter):
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:20:(end)
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:21:direct tag lookup:
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:22:[]
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:23:inspect exit=0 (nonzero=tag absent, as expected)
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:24:replay prefixes (label filters):
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:25:prefix et-delay-539b59ba containers:
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:26:prefix et-delay-539b59ba volumes:
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:27:prefix et-delay-539b59ba images:
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:28:prefix et-pause-25e5f947 containers:
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:29:prefix et-pause-25e5f947 volumes:
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:30:prefix et-pause-25e5f947 images:
+
+exec
+/bin/zsh -lc "rg -n '2026-12-05-beanstalkd-afk'" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+docs/exploratory-testing/README.md:6:- [2026-12-05 AFK pass](2026-12-05-beanstalkd-afk.md) —
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05.txt:20:1. Report exists at docs/exploratory-testing/2026-12-05-beanstalkd-afk.md on HEAD, indexed in docs/exploratory-testing/README.md, with all linked evidence files present (evidence/2026-12-05/: journeys.py, transcript.txt, replay_delayed.py/.txt, replay_pause_touch.py/.txt).
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05.txt:55:     6	- [2026-12-05 AFK pass](2026-12-05-beanstalkd-afk.md) —
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05.txt:87:/bin/zsh -lc 'git show HEAD:docs/exploratory-testing/2026-12-05-beanstalkd-afk.md | nl -ba' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt:20:1. Report exists at docs/exploratory-testing/2026-12-05-beanstalkd-afk.md on HEAD, indexed in docs/exploratory-testing/README.md, with ALL linked evidence files present (evidence/2026-12-05/: journeys.py, transcript.txt, replay_delayed.py/.txt, replay_pause_touch.py/.txt, cleanup.txt, build.log, reviewer-fail-2026-12-05.txt).
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt:52:     6	- [2026-12-05 AFK pass](2026-12-05-beanstalkd-afk.md) —
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt:86:/bin/zsh -lc 'git show HEAD:docs/exploratory-testing/2026-12-05-beanstalkd-afk.md | nl -ba' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt:100:docs/exploratory-testing/2026-12-05-beanstalkd-afk.md
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt:1296:    20	1. Report exists at docs/exploratory-testing/2026-12-05-beanstalkd-afk.md on HEAD, indexed in docs/exploratory-testing/README.md, with all linked evidence files present (evidence/2026-12-05/: journeys.py, transcript.txt, replay_delayed.py/.txt, replay_pause_touch.py/.txt).
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt:1331:    55	     6	- [2026-12-05 AFK pass](2026-12-05-beanstalkd-afk.md) —
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt:1363:    87	/bin/zsh -lc 'git show HEAD:docs/exploratory-testing/2026-12-05-beanstalkd-afk.md | nl -ba' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt:3315: .../2026-12-05-beanstalkd-afk.md                   |   23 +-
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt:3529:HEAD:docs/exploratory-testing/2026-12-05-beanstalkd-afk.md:108:$ docker container ls -a --filter label=exploration=et-20261205-retry
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt:3530:HEAD:docs/exploratory-testing/2026-12-05-beanstalkd-afk.md:110:$ docker volume ls --filter label=exploration=et-20261205-retry
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt:3531:HEAD:docs/exploratory-testing/2026-12-05-beanstalkd-afk.md:112:$ docker image ls --filter label=exploration=et-20261205-retry
+
+exec
+/bin/zsh -lc 'gh pr view 118 --repo jonbaldie/beanstalkd --json number,state,mergeCommit' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh run list --repo jonbaldie/beanstalkd --commit 35adc221b087afd3fa3070045fa37e65b3635451 --json databaseId,headSha,status,conclusion,workflowName,url' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc "gh issue list --repo jonbaldie/beanstalkd --state all --search 'created:2026-12-05' --json number,title" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 301ms:
+{"mergeCommit":{"oid":"35adc221b087afd3fa3070045fa37e65b3635451"},"number":118,"state":"MERGED"}
+
+ succeeded in 452ms:
+[]
+
+ succeeded in 508ms:
+[{"conclusion":"success","databaseId":47465346337,"headSha":"35adc221b087afd3fa3070045fa37e65b3635451","status":"completed","url":"https://github.com/jonbaldie/beanstalkd/actions/runs/47465346337","workflowName":"CI"}]
+
+exec
+/bin/zsh -lc 'gh pr view 115 --repo jonbaldie/beanstalkd --json number,state,mergeCommit' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'git show --format=fuller 866cd9f -- docs/exploratory-testing/2026-12-05-beanstalkd-afk.md docs/exploratory-testing/evidence/2026-12-05/cleanup.txt' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+commit 866cd9fbd8a089789018b3b43c8ec49308f72a34
+Author:     Jonathan Baldie <jon@jonbaldie.com>
+AuthorDate: Sat Dec 5 02:04:39 2026 +0000
+Commit:     Jonathan Baldie <jon@jonbaldie.com>
+CommitDate: Sat Dec 5 02:04:39 2026 +0000
+
+    docs(explore): fix round-2 cleanup evidence and stale wording
+
+diff --git a/docs/exploratory-testing/2026-12-05-beanstalkd-afk.md b/docs/exploratory-testing/2026-12-05-beanstalkd-afk.md
+index 2df6f75..a8b425f 100644
+--- a/docs/exploratory-testing/2026-12-05-beanstalkd-afk.md
++++ b/docs/exploratory-testing/2026-12-05-beanstalkd-afk.md
+@@ -49,7 +49,7 @@ Observed:
+ 
+ A short supplementary replay confirmed the operator path the main journeys only touched: `pause-tube email 30` returned `PAUSED`, the worker's `reserve-with-timeout 0` returned `TIMED_OUT`, `stats-tube` showed `pause: 30`; `pause-tube email 0` unpaused it and the worker reserved the job; `touch` returned `TOUCHED` and kept the reservation alive past the original TTR.
+ 
+-Evidence: [journeys.py](evidence/2026-12-05/journeys.py) and [transcript.txt](evidence/2026-12-05/transcript.txt) (three journeys, `CANDIDATES total=0`, `drained total=7 expected=7`); [replay_delayed.py](evidence/2026-12-05/replay_delayed.py) / [replay_delayed.txt](evidence/2026-12-05/replay_delayed.txt); [replay_pause_touch.py](evidence/2026-12-05/replay_pause_touch.py) / [replay_pause_touch.txt](evidence/2026-12-05/replay_pause_touch.txt); [cleanup.txt](evidence/2026-12-05/cleanup.txt); [reviewer-fail-2026-12-05.txt](evidence/2026-12-05/reviewer-fail-2026-12-05.txt) (Codex FAIL output, preserved diagnostics).
++Evidence: [journeys.py](evidence/2026-12-05/journeys.py) and [transcript.txt](evidence/2026-12-05/transcript.txt) (three journeys, `CANDIDATES total=0`, `drained total=7 expected=7`); [replay_delayed.py](evidence/2026-12-05/replay_delayed.py) / [replay_delayed.txt](evidence/2026-12-05/replay_delayed.txt); [replay_pause_touch.py](evidence/2026-12-05/replay_pause_touch.py) / [replay_pause_touch.txt](evidence/2026-12-05/replay_pause_touch.txt); [cleanup.txt](evidence/2026-12-05/cleanup.txt); [build.log](evidence/2026-12-05/build.log); [reviewer-fail-2026-12-05.txt](evidence/2026-12-05/reviewer-fail-2026-12-05.txt) and [reviewer-fail-2026-12-05-round2.txt](evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt) (Codex FAIL outputs, preserved diagnostics).
+ 
+ ## Confirmed bugs
+ 
+@@ -64,7 +64,7 @@ Before concluding, open and closed issues were listed and searched (`reserve`, `
+ 
+ | Candidate | What was seen | Outcome |
+ | --- | --- | --- |
+-| In-flight `reserves` resets on restart (Journey 2, job 7: `reserved, reserves: 1` before, `ready, reserves: 0` after) | Same shape as the TTR case that #70 fixed, but the plain-reserve path is never written to the WAL, so replay reloads the `put` record. The 2026-10-03 report already noted "reserve is never persisted upstream" and left it as a product decision inside #70; duplicating it would add no signal. | Not filed; linked to #70. No new replay beyond Journey 2. |
++| In-flight `reserves` resets on restart (Journey 2, job 7: `reserved, reserves: 1` before, `ready, reserves: 0` after) | Same shape as the TTR case that #70 fixed, but the plain-reserve path is never written to the WAL, so replay reloads the `put` record. The 2026-10-03 report already noted "reserve is never persisted upstream" and left it as a product decision inside #70; duplicating it would add no signal. | Not filed; linked to #70. Confirmed by Journey 2 and by the dedicated replay in `replay_delayed.py` (asserted `reserved/reserves=1` → `ready/reserves=0`). |
+ | Short-delay job showed `state: delayed, time-left: 0` after a restart (Journey 2, job 2) | `time-left` is whole seconds (`(deadline_at - now) / 1e9`), so 0 means "less than a second left", and both snapshots were taken within the same `age: 2` second. The 10 s replay showed correct preservation (7 → 7 → ready). | Rejected: timing resolution, replayed clean. |
+ | `ignore` of the last watched tube | Returned `NOT_IGNORED` and the job stayed reservable — matches the protocol. | Rejected: expected behaviour. |
+ | `stats-tube` for an unknown tube, 200/201-character tube names, `use a b` | Returned `NOT_FOUND` / `USING` / `BAD_FORMAT` as the protocol and the 2026-10-10 pass record. | Rejected: expected behaviour. |
+@@ -73,7 +73,7 @@ Before concluding, open and closed issues were listed and searched (`reserve`, `
+ 
+ - The first Journey-2 attempt asserted the second reserve would return the second job; a released job with a lower priority value was correctly returned first. The driver was changed to target jobs with `reserve-job` and the journeys were replayed from fresh state; the replay passed (`CANDIDATES total=0`). The failed transcript was overwritten by the passing replay (same file), so only this description is preserved here.
+ - The delayed replay's second phase used a wrong body length (12 for a 13-byte body) and got `EXPECTED_CRLF`; it stopped before the reserved-counter check. The delayed phase had already passed before that line; the reserved-counter question is answered by Journey 2 instead. The pause/touch replay passed on its first run.
+-- Independent (Codex) review on the merged tree found a third driver fault: in the original Journey-2 drain the drain client B3 never issued `watch main` after the second restart, so the drain reserved zero jobs, yet the driver still printed `PASS JOURNEY 2` (published transcript `drain TIMED_OUT` then `PASS`). The snapshot assertions before the drain were unaffected, but the claim that all seven bodies were rechecked after the drain was unproven. The report's line about `kick-job` from both A and C was likewise overstated (`kick-job` was only sent by C). Fix: the drain client now watches `main` and ignores `default` before draining, the driver logs `drained total=N expected=7` and records a candidate unless N is 7, and the delayed replay's second half now uses the correct 13-byte body and asserts the `RESERVED` transition (`reserves 1` before, `reserves 0` after restart — the #70 known case). All journeys and both replays were rerun from fresh state and now pass with a proven 7/7 drain (see new evidence). The superseded same-session PASS+NOTES comments (PR #115, PR #116) do not count as the independent verdict; the Codex verdict stands as FAIL until the rerun passes a fresh independent check.
++- Independent (Codex) review on the merged tree found a third driver fault: in the original Journey-2 drain the drain client B3 never issued `watch main` after the second restart, so the drain reserved zero jobs, yet the driver still printed `PASS JOURNEY 2` (published transcript `drain TIMED_OUT` then `PASS`). The snapshot assertions before the drain were unaffected, but the claim that all seven bodies were rechecked after the drain was unproven. The report's line about `kick-job` from both A and C was likewise overstated (`kick-job` was only sent by C). Fix: the drain client now watches `main` and ignores `default` before draining, the driver logs `drained total=N expected=7` and records a candidate unless N is 7, and the delayed replay's second half now uses the correct 13-byte body and asserts the observed transition (`reserved/reserves=1` before restart, `ready/reserves=0` after — the #70 known case). All journeys and both replays were rerun from fresh state and now pass with a proven 7/7 drain (see new evidence). The superseded same-session PASS+NOTES comments (PR #115, PR #116) do not count as the independent verdict; the Codex verdict stands as FAIL until the rerun passes a fresh independent check.
+ 
+ ## Blocked and unexplored areas
+ 
+@@ -98,7 +98,7 @@ then removed. The landed report text above is corrected to match.
+ 
+ ## Cleanup
+ 
+-All drivers removed their containers, volumes and images in `finally` and verified absence by label (`docker container ls -a --filter label=exploration=<prefix>` and the volume/image equivalents returned empty). Docker build cache was left in place as shared state. The rerun captured this explicitly in [cleanup.txt](evidence/2026-12-05/cleanup.txt) (label-filtered container/volume/image listings empty, plus a grep over all container/volume names empty). The independent reviewer could not verify the Docker state because its sandbox denied the OrbStack socket; the parent session with socket access captured the empty listings. See appended effect checks below.
++All drivers removed their containers, volumes and images in `finally` and verified absence by label (`docker container ls -a --filter label=exploration=<prefix>` and the volume/image equivalents returned empty). Docker build cache was left in place as shared state. The rerun captured this explicitly in [cleanup.txt](evidence/2026-12-05/cleanup.txt) (label-filtered container/volume/image listings empty, a final post-removal tag lookup empty for the `et-20261205-retry:local` tag recorded in `build.log`, plus a grep over all container/volume/image names empty). The independent reviewer could not verify the Docker state because its sandbox denied the OrbStack socket; the parent session with socket access captured the empty listings. See appended effect checks below.
+ 
+ ## Effect checks
+ 
+diff --git a/docs/exploratory-testing/evidence/2026-12-05/cleanup.txt b/docs/exploratory-testing/evidence/2026-12-05/cleanup.txt
+index 234f9c6..c5e2f40 100644
+--- a/docs/exploratory-testing/evidence/2026-12-05/cleanup.txt
++++ b/docs/exploratory-testing/evidence/2026-12-05/cleanup.txt
+@@ -1,14 +1,30 @@
+ == cleanup verification 2026-12-05 retry ==
+--- fixed-journeys prefix et-20261205-retry --
+-containers exit=0
+-volumes exit=0
+-et-20261205-retry
+-images exit=0
++-- build tag recorded in build.log: et-20261205-retry:local --
++-- fixed-journeys prefix et-20261205-retry (pre-removal snapshot) --
++containers:
++volumes:
++images:
+ -- replay prefixes present in transcripts --
+-replay_delayed.txt:et-delay-47eae92b
+-replay_pause_touch.txt:et-pause-25e5f947
+-== journeys docker filters ==
+-== replay_delayed docker filters ==
+-== replay_pause_touch docker filters ==
++/Users/jonathanbaldie/.fleet/events/scratch/a7f027ed1f38d05662eb869808e88835a5a113361cd883e65616f06101898a76/et.B2p2UJ/replay_delayed.txt:et-delay-539b59ba
++/Users/jonathanbaldie/.fleet/events/scratch/a7f027ed1f38d05662eb869808e88835a5a113361cd883e65616f06101898a76/et.B2p2UJ/replay_pause_touch.txt:et-pause-25e5f947
++-- name grep (all containers/volumes) --
+ no matching containers (grep empty)
+ no matching volumes (grep empty)
++no matching images (grep empty)
++== FINAL post-removal state (round-2 fix capture, tag removal verified) ==
++containers (label filter):
++(end)
++volumes (label filter):
++(end)
++images (label filter):
++(end)
++direct tag lookup:
++[]
++inspect exit=0 (nonzero=tag absent, as expected)
++replay prefixes (label filters):
++prefix et-delay-539b59ba containers:
++prefix et-delay-539b59ba volumes:
++prefix et-delay-539b59ba images:
++prefix et-pause-25e5f947 containers:
++prefix et-pause-25e5f947 volumes:
++prefix et-pause-25e5f947 images:
+
+exec
+/bin/zsh -lc 'gh pr view 116 --repo jonbaldie/beanstalkd --json number,state,mergeCommit' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh issue view 41 --repo jonbaldie/beanstalkd --json number,title,state' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh issue view 39 --repo jonbaldie/beanstalkd --json number,title,state' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh issue view 40 --repo jonbaldie/beanstalkd --json number,title,state' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh pr view 117 --repo jonbaldie/beanstalkd --json number,state,mergeCommit' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh issue view 36 --repo jonbaldie/beanstalkd --json number,title,state' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh issue view 48 --repo jonbaldie/beanstalkd --json number,title,state' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc "rg -n 'assert|reserves|ready|drain|watch main|delete |kick-job|CANDIDATE|PUT|EXPECTED_CRLF' docs/exploratory-testing/evidence/2026-12-05/{journeys.py,replay_delayed.py,replay_delayed.txt,transcript.txt}" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:15:[B] > 'watch main'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:23:[A] < b'OK 147' body=b'---\nid: 1\ntube: "main"\nstate: delayed\npri: 20\nage: 0\ndelay: 10\nttr: 30\ntime-left: 9\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:24:[A] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '0', 'delay': '10', 'ttr': '30', 'time-left': '9', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:27:[A] < b'OK 147' body=b'---\nid: 1\ntube: "main"\nstate: delayed\npri: 20\nage: 2\ndelay: 10\nttr: 30\ntime-left: 7\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:28:[A] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '10', 'ttr': '30', 'time-left': '7', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:38:[A2] < b'OK 147' body=b'---\nid: 1\ntube: "main"\nstate: delayed\npri: 20\nage: 2\ndelay: 10\nttr: 30\ntime-left: 7\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:39:[A2] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '10', 'ttr': '30', 'time-left': '7', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:42:[A2] < b'OK 147' body=b'---\nid: 1\ntube: "main"\nstate: delayed\npri: 20\nage: 4\ndelay: 10\nttr: 30\ntime-left: 5\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:43:[A2] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '4', 'delay': '10', 'ttr': '30', 'time-left': '5', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:46:[A2] < b'OK 147' body=b'---\nid: 1\ntube: "main"\nstate: delayed\npri: 20\nage: 4\ndelay: 10\nttr: 30\ntime-left: 5\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:47:[A2] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '4', 'delay': '10', 'ttr': '30', 'time-left': '5', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:50:[A2] < b'OK 147' body=b'---\nid: 1\ntube: "main"\nstate: delayed\npri: 20\nage: 5\ndelay: 10\nttr: 30\ntime-left: 4\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:51:[A2] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '5', 'delay': '10', 'ttr': '30', 'time-left': '4', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:54:[A2] < b'OK 147' body=b'---\nid: 1\ntube: "main"\nstate: delayed\npri: 20\nage: 6\ndelay: 10\nttr: 30\ntime-left: 3\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:55:[A2] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '6', 'delay': '10', 'ttr': '30', 'time-left': '3', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:58:[A2] < b'OK 147' body=b'---\nid: 1\ntube: "main"\nstate: delayed\npri: 20\nage: 7\ndelay: 10\nttr: 30\ntime-left: 2\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:59:[A2] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '7', 'delay': '10', 'ttr': '30', 'time-left': '2', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:62:[A2] < b'OK 147' body=b'---\nid: 1\ntube: "main"\nstate: delayed\npri: 20\nage: 9\ndelay: 10\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:63:[A2] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '9', 'delay': '10', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:66:[A2] < b'OK 146' body=b'---\nid: 1\ntube: "main"\nstate: ready\npri: 20\nage: 10\ndelay: 10\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:67:[A2] stats-job 1 {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '20', 'age': '10', 'delay': '10', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:68:poll 5 state=ready time-left=0
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:72:[B2] > 'watch main'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:83:[A2] < b'OK 147' body=b'---\nid: 2\ntube: "main"\nstate: reserved\npri: 5\nage: 0\ndelay: 0\nttr: 30\ntime-left: 29\nfile: 2\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:84:[A2] stats-job 2 {'id': '2', 'tube': '"main"', 'state': 'reserved', 'pri': '5', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '29', 'file': '2', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:85:jr before restart reserved reserves=1 state=reserved
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:94:[A3] < b'OK 143' body=b'---\nid: 2\ntube: "main"\nstate: ready\npri: 5\nage: 0\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 2\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:95:[A3] stats-job 2 {'id': '2', 'tube': '"main"', 'state': 'ready', 'pri': '5', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '2', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:96:jr AFTER restart reserves=0 state=ready timeouts=0 EXPECT known: reserves 0 per #70 note
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:97:jr transition asserted: reserved/reserves=1 -> ready/reserves=0
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:22:            n=int(parts[-1]); body=s.f.read(n); assert s.f.read(2)==b"\r\n"
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:48:    raise RuntimeError("not ready")
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:55:    a.cmd("use main"); b.cmd("watch main"); b.cmd("ignore default")
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:77:    # wait up to 12s for ready
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:81:        if s["state"]=="ready": break
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:84:        print("CANDIDATE delayed job never became ready within 12s after restart")
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:86:    # controls: buried+kicked job reserves preserved, TTR job reserves preserved
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:87:    b=connect(name,"B2"); b.cmd("watch main"); b.cmd("ignore default")
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:90:    assert put_ok.startswith("INSERTED"), put_ok
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:94:    sj=a.stats_job(jr); print(f"jr before restart reserved reserves={sj.get('reserves')} state={sj.get('state')}")
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:100:    sj2=a.stats_job(jr); print(f"jr AFTER restart reserves={sj2.get('reserves')} state={sj2.get('state')} timeouts={sj2.get('timeouts')} EXPECT known: reserves 0 per #70 note")
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:101:    assert sj.get("reserves")=="1" and sj.get("state")=="reserved", sj
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:102:    assert sj2.get("reserves")=="0" and sj2.get("state")=="ready", sj2
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:103:    print("jr transition asserted: reserved/reserves=1 -> ready/reserves=0")
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:34:[A-producer] < OK 987 sha256=6c9e8026a693 len=987 body=b'---\ncurrent-jobs-urgent: 0\ncurrent-jobs-ready: 0\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 0\ncmd-peek: 0\ncmd-peek-ready: 0\ncmd-peek-delayed: 0\ncmd-peek-buried: 0\ncmd-reserve: 0\ncmd-reserve-with-timeout: 0\ncmd-delete: 0\ncmd-release: 0\ncmd-use: 0\ncmd-watch: 0\ncmd-ignore: 0\ncmd-bury: 0\ncmd-kick: 0\ncmd-touch: 0\ncmd-stats: 1\ncmd-stats-job: 0\ncmd-stats-tube: 0\ncmd-list-tubes: 0\ncmd-list-tube-used: 0\ncmd-list-tubes-watched: 0\ncmd-pause-tube: 0\njob-timeouts: 0\ntotal-jobs: 0\nmax-job-size: 65535\ncurrent-tubes: 1\ncurrent-connections: 2\ncurrent-producers: 0\ncurrent-workers: 0\ncurrent-waiting: 0\ntotal-connections: 2\npid: 1\nversion: "1.13"\nrusage-utime: 0.005873\nrusage-stime: 0.002349\nuptime: 0\nbinlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\nbinlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: false\nid: 5c4d1d2cdf289827\nhostname: "fdce9e9e7a2d"\nos: "#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"\nplatform: "aarch64"\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:35:[A-producer] stats initial {'current-jobs-urgent': '0', 'current-jobs-ready': '0', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '0', 'cmd-peek': '0', 'cmd-peek-ready': '0', 'cmd-peek-delayed': '0', 'cmd-peek-buried': '0', 'cmd-reserve': '0', 'cmd-reserve-with-timeout': '0', 'cmd-delete': '0', 'cmd-release': '0', 'cmd-use': '0', 'cmd-watch': '0', 'cmd-ignore': '0', 'cmd-bury': '0', 'cmd-kick': '0', 'cmd-touch': '0', 'cmd-stats': '1', 'cmd-stats-job': '0', 'cmd-stats-tube': '0', 'cmd-list-tubes': '0', 'cmd-list-tube-used': '0', 'cmd-list-tubes-watched': '0', 'cmd-pause-tube': '0', 'job-timeouts': '0', 'total-jobs': '0', 'max-job-size': '65535', 'current-tubes': '1', 'current-connections': '2', 'current-producers': '0', 'current-workers': '0', 'current-waiting': '0', 'total-connections': '2', 'pid': '1', 'version': '"1.13"', 'rusage-utime': '0.005873', 'rusage-stime': '0.002349', 'uptime': '0', 'binlog-oldest-index': '0', 'binlog-current-index': '0', 'binlog-records-migrated': '0', 'binlog-records-written': '0', 'binlog-max-size': '10485760', 'draining': 'false', 'id': '5c4d1d2cdf289827', 'hostname': '"fdce9e9e7a2d"', 'os': '"#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"', 'platform': '"aarch64"'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:60:[A-producer] > 'peek-ready'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:62:[A-producer] EXPECT OK peek-ready alpha
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:66:[A-producer] > 'peek-ready'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:68:[A-producer] EXPECT OK peek-ready beta
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:97:[A-producer] < OK 146 sha256=421c7ce85975 len=146 body=b'---\nid: 1\ntube: "alpha"\nstate: ready\npri: 100\nage: 0\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 0\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:98:[A-producer] stats-job 1 j1 {'id': '1', 'tube': '"alpha"', 'state': 'ready', 'pri': '100', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '0', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:100:[A-producer] < OK 265 sha256=9c5b3517c7d3 len=265 body=b'---\nname: "alpha"\ncurrent-jobs-urgent: 3\ncurrent-jobs-ready: 3\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ntotal-jobs: 3\ncurrent-using: 1\ncurrent-watching: 0\ncurrent-waiting: 0\ncmd-delete: 0\ncmd-pause-tube: 0\npause: 0\npause-time-left: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:101:[A-producer] stats-tube alpha alpha {'name': '"alpha"', 'current-jobs-urgent': '3', 'current-jobs-ready': '3', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'total-jobs': '3', 'current-using': '1', 'current-watching': '0', 'current-waiting': '0', 'cmd-delete': '0', 'cmd-pause-tube': '0', 'pause': '0', 'pause-time-left': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:102:stats-tube alpha {'name': '"alpha"', 'current-jobs-urgent': '3', 'current-jobs-ready': '3', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'total-jobs': '3', 'current-using': '1', 'current-watching': '0', 'current-waiting': '0', 'cmd-delete': '0', 'cmd-pause-tube': '0', 'pause': '0', 'pause-time-left': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:104:[A-producer] < OK 264 sha256=0a0fce57b754 len=264 body=b'---\nname: "beta"\ncurrent-jobs-urgent: 1\ncurrent-jobs-ready: 1\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ntotal-jobs: 1\ncurrent-using: 0\ncurrent-watching: 0\ncurrent-waiting: 0\ncmd-delete: 0\ncmd-pause-tube: 0\npause: 0\npause-time-left: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:105:[A-producer] stats-tube beta beta {'name': '"beta"', 'current-jobs-urgent': '1', 'current-jobs-ready': '1', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'total-jobs': '1', 'current-using': '0', 'current-watching': '0', 'current-waiting': '0', 'cmd-delete': '0', 'cmd-pause-tube': '0', 'pause': '0', 'pause-time-left': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:107:[A-producer] < OK 987 sha256=58805f2bc16b len=987 body=b'---\ncurrent-jobs-urgent: 4\ncurrent-jobs-ready: 4\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 4\ncmd-peek: 0\ncmd-peek-ready: 2\ncmd-peek-delayed: 2\ncmd-peek-buried: 2\ncmd-reserve: 0\ncmd-reserve-with-timeout: 0\ncmd-delete: 0\ncmd-release: 0\ncmd-use: 9\ncmd-watch: 0\ncmd-ignore: 0\ncmd-bury: 0\ncmd-kick: 0\ncmd-touch: 0\ncmd-stats: 2\ncmd-stats-job: 1\ncmd-stats-tube: 2\ncmd-list-tubes: 1\ncmd-list-tube-used: 1\ncmd-list-tubes-watched: 0\ncmd-pause-tube: 0\njob-timeouts: 0\ntotal-jobs: 4\nmax-job-size: 65535\ncurrent-tubes: 3\ncurrent-connections: 2\ncurrent-producers: 1\ncurrent-workers: 0\ncurrent-waiting: 0\ntotal-connections: 2\npid: 1\nversion: "1.13"\nrusage-utime: 0.006033\nrusage-stime: 0.002413\nuptime: 0\nbinlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\nbinlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: false\nid: 5c4d1d2cdf289827\nhostname: "fdce9e9e7a2d"\nos: "#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"\nplatform: "aarch64"\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:108:[A-producer] stats after puts {'current-jobs-urgent': '4', 'current-jobs-ready': '4', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '4', 'cmd-peek': '0', 'cmd-peek-ready': '2', 'cmd-peek-delayed': '2', 'cmd-peek-buried': '2', 'cmd-reserve': '0', 'cmd-reserve-with-timeout': '0', 'cmd-delete': '0', 'cmd-release': '0', 'cmd-use': '9', 'cmd-watch': '0', 'cmd-ignore': '0', 'cmd-bury': '0', 'cmd-kick': '0', 'cmd-touch': '0', 'cmd-stats': '2', 'cmd-stats-job': '1', 'cmd-stats-tube': '2', 'cmd-list-tubes': '1', 'cmd-list-tube-used': '1', 'cmd-list-tubes-watched': '0', 'cmd-pause-tube': '0', 'job-timeouts': '0', 'total-jobs': '4', 'max-job-size': '65535', 'current-tubes': '3', 'current-connections': '2', 'current-producers': '1', 'current-workers': '0', 'current-waiting': '0', 'total-connections': '2', 'pid': '1', 'version': '"1.13"', 'rusage-utime': '0.006033', 'rusage-stime': '0.002413', 'uptime': '0', 'binlog-oldest-index': '0', 'binlog-current-index': '0', 'binlog-records-migrated': '0', 'binlog-records-written': '0', 'binlog-max-size': '10485760', 'draining': 'false', 'id': '5c4d1d2cdf289827', 'hostname': '"fdce9e9e7a2d"', 'os': '"#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"', 'platform': '"aarch64"'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:126:[B-worker] > 'delete 2'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:132:[B-worker] > 'delete 3'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:138:[B-worker] > 'delete 1'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:147:[A-producer] > 'peek-ready'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:161:[B-worker] > 'delete 4'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:174:[A-producer] < OK 988 sha256=d2b397ff98f9 len=988 body=b'---\ncurrent-jobs-urgent: 0\ncurrent-jobs-ready: 0\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 4\ncmd-peek: 1\ncmd-peek-ready: 3\ncmd-peek-delayed: 2\ncmd-peek-buried: 2\ncmd-reserve: 0\ncmd-reserve-with-timeout: 4\ncmd-delete: 4\ncmd-release: 0\ncmd-use: 11\ncmd-watch: 2\ncmd-ignore: 3\ncmd-bury: 0\ncmd-kick: 0\ncmd-touch: 0\ncmd-stats: 3\ncmd-stats-job: 1\ncmd-stats-tube: 3\ncmd-list-tubes: 2\ncmd-list-tube-used: 1\ncmd-list-tubes-watched: 0\ncmd-pause-tube: 0\njob-timeouts: 0\ntotal-jobs: 4\nmax-job-size: 65535\ncurrent-tubes: 3\ncurrent-connections: 2\ncurrent-producers: 1\ncurrent-workers: 1\ncurrent-waiting: 0\ntotal-connections: 2\npid: 1\nversion: "1.13"\nrusage-utime: 0.006033\nrusage-stime: 0.002572\nuptime: 0\nbinlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\nbinlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: false\nid: 5c4d1d2cdf289827\nhostname: "fdce9e9e7a2d"\nos: "#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"\nplatform: "aarch64"\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:175:[A-producer] stats end J1 {'current-jobs-urgent': '0', 'current-jobs-ready': '0', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '4', 'cmd-peek': '1', 'cmd-peek-ready': '3', 'cmd-peek-delayed': '2', 'cmd-peek-buried': '2', 'cmd-reserve': '0', 'cmd-reserve-with-timeout': '4', 'cmd-delete': '4', 'cmd-release': '0', 'cmd-use': '11', 'cmd-watch': '2', 'cmd-ignore': '3', 'cmd-bury': '0', 'cmd-kick': '0', 'cmd-touch': '0', 'cmd-stats': '3', 'cmd-stats-job': '1', 'cmd-stats-tube': '3', 'cmd-list-tubes': '2', 'cmd-list-tube-used': '1', 'cmd-list-tubes-watched': '0', 'cmd-pause-tube': '0', 'job-timeouts': '0', 'total-jobs': '4', 'max-job-size': '65535', 'current-tubes': '3', 'current-connections': '2', 'current-producers': '1', 'current-workers': '1', 'current-waiting': '0', 'total-connections': '2', 'pid': '1', 'version': '"1.13"', 'rusage-utime': '0.006033', 'rusage-stime': '0.002572', 'uptime': '0', 'binlog-oldest-index': '0', 'binlog-current-index': '0', 'binlog-records-migrated': '0', 'binlog-records-written': '0', 'binlog-max-size': '10485760', 'draining': 'false', 'id': '5c4d1d2cdf289827', 'hostname': '"fdce9e9e7a2d"', 'os': '"#1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026"', 'platform': '"aarch64"'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:193:[A] > put 5 0 30 10 sha=6d5cfd33736f ready
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:203:[B] > 'watch main'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:210:[B] < RESERVED 1 10 sha256=6d5cfd33736f len=10 body=b'ready-body'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:231:[B] < OK 143 sha256=024547d04783 len=143 body=b'---\nid: 5\ntube: "main"\nstate: ready\npri: 50\nage: 1\ndelay: 0\nttr: 1\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 1\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:232:[B] stats-job 5 jt before restart (should be ready, timeouts>=1) {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '1', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:233:jt state before restart {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '1', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:242:[B] > 'kick-job 6'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:246:[A] < OK 143 sha256=ff34968b9108 len=143 body=b'---\nid: 1\ntube: "main"\nstate: ready\npri: 7\nage: 1\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 1\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:247:[A] stats-job 1 before restart jr {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:249:[A] < OK 146 sha256=21d69fffbc2c len=146 body=b'---\nid: 2\ntube: "main"\nstate: delayed\npri: 20\nage: 1\ndelay: 3\nttr: 30\ntime-left: 1\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:250:[A] stats-job 2 before restart jd {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '1', 'delay': '3', 'ttr': '30', 'time-left': '1', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:252:[A] < OK 146 sha256=08a57e2420a3 len=146 body=b'---\nid: 3\ntube: "main"\nstate: delayed\npri: 33\nage: 1\ndelay: 2\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 1\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:253:[A] stats-job 3 before restart jx {'id': '3', 'tube': '"main"', 'state': 'delayed', 'pri': '33', 'age': '1', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:255:[A] < OK 145 sha256=31e26c3bb680 len=145 body=b'---\nid: 4\ntube: "main"\nstate: buried\npri: 44\nage: 1\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:256:[A] stats-job 4 before restart jb {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:258:[A] < OK 143 sha256=024547d04783 len=143 body=b'---\nid: 5\ntube: "main"\nstate: ready\npri: 50\nage: 1\ndelay: 0\nttr: 1\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 1\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:259:[A] stats-job 5 before restart jt {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '1', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:261:[A] < OK 144 sha256=7c8a187f52c6 len=144 body=b'---\nid: 6\ntube: "main"\nstate: ready\npri: 61\nage: 0\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 1\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:262:[A] stats-job 6 before restart jk {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:263:SNAP before {1: {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 2: {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '1', 'delay': '3', 'ttr': '30', 'time-left': '1', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}, 3: {'id': '3', 'tube': '"main"', 'state': 'delayed', 'pri': '33', 'age': '1', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 4: {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}, 5: {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '1', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}, 6: {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:270:[A] < OK 147 sha256=fef8207d41b4 len=147 body=b'---\nid: 7\ntube: "main"\nstate: reserved\npri: 1\nage: 0\ndelay: 0\nttr: 30\ntime-left: 29\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:271:[A] stats-job 7 jres before restart (reserved) {'id': '7', 'tube': '"main"', 'state': 'reserved', 'pri': '1', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '29', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:272:jres snap {'id': '7', 'tube': '"main"', 'state': 'reserved', 'pri': '1', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '29', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:286:[B2] > 'watch main'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:293:[A2] < OK 143 sha256=e884c47e8a3d len=143 body=b'---\nid: 1\ntube: "main"\nstate: ready\npri: 7\nage: 2\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 1\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:294:[A2] stats-job 1 after restart1 {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:296:[A2] < OK 146 sha256=fe2fd3a385be len=146 body=b'---\nid: 2\ntube: "main"\nstate: delayed\npri: 20\nage: 2\ndelay: 3\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:297:[A2] stats-job 2 after restart1 {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:299:[A2] < OK 144 sha256=048141f76e45 len=144 body=b'---\nid: 3\ntube: "main"\nstate: ready\npri: 33\nage: 2\ndelay: 2\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 1\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:300:[A2] stats-job 3 after restart1 {'id': '3', 'tube': '"main"', 'state': 'ready', 'pri': '33', 'age': '2', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:302:[A2] < OK 145 sha256=84454a3f8686 len=145 body=b'---\nid: 4\ntube: "main"\nstate: buried\npri: 44\nage: 2\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:303:[A2] stats-job 4 after restart1 {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:305:[A2] < OK 143 sha256=c3517b90d7b4 len=143 body=b'---\nid: 5\ntube: "main"\nstate: ready\npri: 50\nage: 2\ndelay: 0\nttr: 1\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 1\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:306:[A2] stats-job 5 after restart1 {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '2', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:308:[A2] < OK 144 sha256=7c8a187f52c6 len=144 body=b'---\nid: 6\ntube: "main"\nstate: ready\npri: 61\nage: 0\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 1\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:309:[A2] stats-job 6 after restart1 {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:311:[A2] < OK 143 sha256=c21e45922bb4 len=143 body=b'---\nid: 7\ntube: "main"\nstate: ready\npri: 1\nage: 0\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:312:[A2] stats-job 7 after restart1 {'id': '7', 'tube': '"main"', 'state': 'ready', 'pri': '1', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:313:SNAP after1 {1: {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 2: {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}, 3: {'id': '3', 'tube': '"main"', 'state': 'ready', 'pri': '33', 'age': '2', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 4: {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}, 5: {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '2', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}, 6: {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}, 7: {'id': '7', 'tube': '"main"', 'state': 'ready', 'pri': '1', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:327:[B3] > 'watch main'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:334:[A3] < OK 143 sha256=e884c47e8a3d len=143 body=b'---\nid: 1\ntube: "main"\nstate: ready\npri: 7\nage: 2\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 1\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:335:[A3] stats-job 1 after restart2 {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:337:[A3] < OK 146 sha256=fe2fd3a385be len=146 body=b'---\nid: 2\ntube: "main"\nstate: delayed\npri: 20\nage: 2\ndelay: 3\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:338:[A3] stats-job 2 after restart2 {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:340:[A3] < OK 144 sha256=048141f76e45 len=144 body=b'---\nid: 3\ntube: "main"\nstate: ready\npri: 33\nage: 2\ndelay: 2\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 1\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:341:[A3] stats-job 3 after restart2 {'id': '3', 'tube': '"main"', 'state': 'ready', 'pri': '33', 'age': '2', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:343:[A3] < OK 145 sha256=84454a3f8686 len=145 body=b'---\nid: 4\ntube: "main"\nstate: buried\npri: 44\nage: 2\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:344:[A3] stats-job 4 after restart2 {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:346:[A3] < OK 143 sha256=c3517b90d7b4 len=143 body=b'---\nid: 5\ntube: "main"\nstate: ready\npri: 50\nage: 2\ndelay: 0\nttr: 1\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 1\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:347:[A3] stats-job 5 after restart2 {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '2', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:349:[A3] < OK 144 sha256=9e9f56b6f4c3 len=144 body=b'---\nid: 6\ntube: "main"\nstate: ready\npri: 61\nage: 1\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 1\nkicks: 1\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:350:[A3] stats-job 6 after restart2 {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:352:[A3] < OK 143 sha256=8fbe671a2954 len=143 body=b'---\nid: 7\ntube: "main"\nstate: ready\npri: 1\nage: 1\ndelay: 0\nttr: 30\ntime-left: 0\nfile: 1\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:353:[A3] stats-job 7 after restart2 {'id': '7', 'tube': '"main"', 'state': 'ready', 'pri': '1', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:354:SNAP after2 {1: {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 2: {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}, 3: {'id': '3', 'tube': '"main"', 'state': 'ready', 'pri': '33', 'age': '2', 'delay': '2', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 4: {'id': '4', 'tube': '"main"', 'state': 'buried', 'pri': '44', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '0'}, 5: {'id': '5', 'tube': '"main"', 'state': 'ready', 'pri': '50', 'age': '2', 'delay': '0', 'ttr': '1', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '1', 'releases': '0', 'buries': '0', 'kicks': '0'}, 6: {'id': '6', 'tube': '"main"', 'state': 'ready', 'pri': '61', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '1', 'kicks': '1'}, 7: {'id': '7', 'tube': '"main"', 'state': 'ready', 'pri': '1', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:358:[A3] > 'kick-job 4'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:363:drained 7 body=b'reserved-body'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:364:[B3] > 'delete 7'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:368:[B3] < RESERVED 1 10 sha256=6d5cfd33736f len=10 body=b'ready-body'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:369:drained 1 body=b'ready-body'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:370:[B3] > 'delete 1'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:375:drained 3 body=b'released-body'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:376:[B3] > 'delete 3'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:381:drained 4 body=b'buried-body'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:382:[B3] > 'delete 4'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:387:drained 5 body=b'ttr-body'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:388:[B3] > 'delete 5'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:393:drained 6 body=b'kicked-body'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:394:[B3] > 'delete 6'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:399:drained 2 body=b'delayed-body'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:400:[B3] > 'delete 2'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:403:drained total=7 expected=7
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:444:B reserves RESERVED 1 9
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:445:[A-owner] > 'delete 1'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:447:A delete 1 => 'NOT_FOUND' expected NOT_FOUND
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:448:[C-third] > 'delete 1'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:450:C delete 1 => 'NOT_FOUND' expected NOT_FOUND
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:469:[C-third] > 'kick-job 1'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:471:C kick-job reserved job => 'NOT_FOUND' (observe)
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:473:[B-other] < OK 145 sha256=4d90f1f49978 len=145 body=b'---\nid: 1\ntube: "jobs"\nstate: reserved\npri: 0\nage: 0\ndelay: 0\nttr: 2\ntime-left: 1\nfile: 0\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:474:[B-other] stats-job 1 owner view reserved {'id': '1', 'tube': '"jobs"', 'state': 'reserved', 'pri': '0', 'age': '0', 'delay': '0', 'ttr': '2', 'time-left': '1', 'file': '0', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:479:[B-other] > 'delete 1'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:481:stale owner B delete after handoff => 'NOT_FOUND' expected NOT_FOUND
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:482:[C-third] > 'delete 1'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:489:B reserves disconnect job RESERVED 2 14
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:504:[D-recovery] > 'delete 2'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:514:[C-third] > 'delete 3'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:525:[D-recovery] > 'delete 4'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:530:[D-recovery] > 'delete 5'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:535:[D-recovery] > 'delete 6'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:543:CANDIDATES total=0
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:2:"""Exploratory journeys for beanstalkd 2026-12-05. Prints transcript; records CANDIDATE markers."""
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:45:            assert len(body)==n and self.f.read(2)==b"\r\n", "body terminator"
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:58:            msg = f"CANDIDATE mismatch {label} cmd={line!r} expected={expected!r} actual={reply!r}"
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:69:            msg=f"CANDIDATE put failed {label} reply={reply!r}"; log(msg); candidates.append(msg); return None
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:74:            msg=f"CANDIDATE stats-job {jid} {label} reply={reply!r}"; log(msg); candidates.append(msg); return {}
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:84:            msg=f"CANDIDATE stats reply={reply!r}"; log(msg); candidates.append(msg); return {}
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:94:            msg=f"CANDIDATE stats-tube {tube} {label} reply={reply!r}"; log(msg); candidates.append(msg); return {}
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:106:    assert p.returncode!=0, f"container already exists {name}"
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:123:    raise RuntimeError("daemon not ready "+name)
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:180:    for cmd in ["peek-ready","peek-buried","peek-delayed"]:
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:182:        a.expect(cmd, f"FOUND {j2} 10" if cmd=="peek-ready" else "NOT_FOUND", cmd+" alpha")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:184:        a.expect(cmd, f"FOUND {j4} 24" if cmd=="peek-ready" else "NOT_FOUND", cmd+" beta")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:187:    if st.get("state")!="ready" or st.get("pri")!="100" or st.get("tube").strip('"')!="alpha": candidates.append(f"CANDIDATE stats-job j1 state/pri/tube {st}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:190:    if stt.get("total-jobs")!="3": candidates.append(f"CANDIDATE stats-tube alpha total-jobs expected 3 got {stt}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:192:    if sttB.get("total-jobs")!="1": candidates.append(f"CANDIDATE stats-tube beta total-jobs expected 1 got {sttB}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:210:        if reply != f"RESERVED {expect_id} {expect_len}": candidates.append(f"CANDIDATE ordering expected RESERVED {expect_id} got {reply}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:212:        b.expect(f"delete {expect_id}","DELETED")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:217:    if body != b"beta-job\x00\xffbinary\r\ninside": candidates.append(f"CANDIDATE peek binary body mismatch {body!r}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:218:    reply, body = a.cmd("peek-ready")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:219:    if body != b"beta-job\x00\xffbinary\r\ninside": candidates.append(f"CANDIDATE peek-ready beta binary mismatch {body!r}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:223:    # ignore default already ignored; trying to ignore last (beta) - protocol says? Expect? Observe.
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:230:        jid=int(reply2.split()[1]); b.expect(f"delete {jid}","DELETED")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:238:            c.expect(f"delete {int(reply.split()[1])}","DELETED")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:259:    # Job R: ready baseline
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:260:    jr = a.put(b"ready-body", pri=5, label="ready")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:270:    b.expect("watch main","WATCHING 2"); b.expect("ignore default","WATCHING 1")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:271:    # Targeted reserves via reserve-job to avoid priority-order ambiguity
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:278:    stt_before = b.stats_job(jt,"jt before restart (should be ready, timeouts>=1)")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:280:    # reserve jd should now be available? delay 3 from put, ~2s elapsed, might be ready. Check peek-delayed/ready for jd. Wait until ready or snapshot.
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:281:    # Actually don't reserve jd - we want delayed persistence? If it becomes ready before restart, it's just ready job. Keep it as whatever state; snapshot will capture.
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:285:    b.expect(f"bury {jk} 61","BURIED"); b.expect(f"kick-job {jk}","KICKED")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:291:    # Keep a reserved job across restart? Create JR2: put, reserve on B, leave B open, restart will kill conn - job should be ready after.
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:299:    # Actually to test daemon-side recovery, we should NOT gracefully close before restart? Disconnect also returns job to ready. Both affect state. So note: closing b before restart simulates disconnect, not restart-recovery of reserved job. To distinguish, we keep b open and restart without closing.
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:307:    b.expect("watch main","WATCHING 2"); b.expect("ignore default","WATCHING 1")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:312:    # Check buried job still buried, delayed still delayed or ready-with-correct? jd delay 3 elapsed >3 by now may be ready - that's okay if delay elapsed.
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:315:        if snap1[jres].get("state") not in ("ready","delayed"):
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:316:            log(f"CANDIDATE jres state after restart expected ready/delayed got {snap1[jres]}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:319:    # Clean up ready jobs? If we leave them, second restart should keep same counters. But jd/jx delayed may become ready between restarts (time passes). So compare only buries/timeouts/kicks/reserves/releases/pri/state if state stable? We'll record and interpret.
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:320:    # To minimize time-based drift, do second restart quickly but delayed jobs (jx delay2) may flip to ready. That's time-based, not counter inflation.
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:325:    b.expect("watch main","WATCHING 2"); b.expect("ignore default","WATCHING 1")  # drain client must watch main (fix #3)
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:332:        for field in ["buries","timeouts","kicks","reserves","releases","pri","ttr"]:
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:334:                msg=f"CANDIDATE restart2 counter drift job={jid} field={field} before={snap_pre2.get(jid,{}).get(field)} after={snap2.get(jid,{}).get(field)} snap1={snap_pre2.get(jid)} snap2={snap2.get(jid)}"
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:336:        # state drift could be delay->ready due to time; log but not candidate unless buried->ready etc
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:339:            msg=f"CANDIDATE buried job {jid} state drift {s1st}->{s2st}"; log(msg); candidates.append(msg)
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:344:    a.expect(f"kick-job {jb}","KICKED")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:345:    bodies={jr:b"ready-body",jd:b"delayed-body",jx:b"released-body",jb:b"buried-body",jt:b"ttr-body",jk:b"kicked-body",jres:b"reserved-body"}
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:346:    drained=0
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:349:        if reply=="TIMED_OUT": log("drain TIMED_OUT"); break
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:350:        jid=int(reply.split()[1]); drained+=1; log(f"drained {jid} body={body!r}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:351:        if bodies.get(jid)!=body: candidates.append(f"CANDIDATE drained body mismatch job {jid} expected {bodies.get(jid)!r} got {body!r}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:352:        b.expect(f"delete {jid}","DELETED")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:353:    log(f"drained total={drained} expected=7")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:354:    if drained!=7: msg=f"CANDIDATE drain incomplete drained={drained} expected=7"; log(msg); candidates.append(msg)
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:367:    reply,body=b.cmd("reserve-with-timeout 1"); log(f"B reserves {reply}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:369:    for cmd in [f"delete {jown}", f"release {jown} 0 0", f"bury {jown} 0", f"touch {jown}"]:
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:373:            if reply!="NOT_FOUND": candidates.append(f"CANDIDATE ownership {who} {cmd} expected NOT_FOUND got {reply!r}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:374:    # also kick-job? kick-job can be done by anyone? Protocol: kick-job <id> - observe. It should NOT kick reserved job? Check.
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:375:    reply,_=c.cmd(f"kick-job {jown}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:376:    log(f"C kick-job reserved job => {reply!r} (observe)")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:378:    if st.get("state")!="reserved": candidates.append(f"CANDIDATE owned job state after non-owner attempts {st}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:379:    # Wait TTR expiry: ttr=2, already ~? sleep 2.5 then C should reserve
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:384:    if not reply.startswith(f"RESERVED {jown} "): candidates.append(f"CANDIDATE TTR handoff C reserve expected RESERVED {jown} got {reply}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:385:    # stale owner B delete should fail (NOT_FOUND)
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:386:    reply,_=b.cmd(f"delete {jown}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:387:    log(f"stale owner B delete after handoff => {reply!r} expected NOT_FOUND")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:388:    if reply!="NOT_FOUND": candidates.append(f"CANDIDATE stale owner delete expected NOT_FOUND got {reply}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:391:        c.expect(f"delete {jown}","DELETED")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:392:    # Disconnect recovery: new job, D reserves and disconnects, E reserves immediately (without TTR wait)
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:394:    reply,body=b.cmd("reserve-with-timeout 1"); log(f"B reserves disconnect job {reply}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:401:    if not reply.startswith(f"RESERVED {jdisc} "): candidates.append(f"CANDIDATE disconnect recovery D expected RESERVED {jdisc} got {reply}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:403:        d.expect(f"delete {jdisc}","DELETED")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:410:    if successes!=1: candidates.append(f"CANDIDATE concurrent reserve successes={successes} C={r1} D={r2}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:414:            conn.expect(f"delete {int(r.split()[1])}","DELETED")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:423:        if reply.startswith("RESERVED"): d.expect(f"delete {int(reply.split()[1])}","DELETED")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:425:    if got!=fifo: candidates.append(f"CANDIDATE FIFO ordering put={fifo} got={got}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:429:    log(f"CANDIDATES total={len(candidates)}")
+docs/exploratory-testing/evidence/2026-12-05/journeys.py:431:    log("END PASS" if not candidates else "END WITH CANDIDATES")
+
+exec
+/bin/zsh -lc 'gh issue view 42 --repo jonbaldie/beanstalkd --json number,title,state' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh issue view 76 --repo jonbaldie/beanstalkd --json number,title,state' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh issue view 66 --repo jonbaldie/beanstalkd --json number,title,state' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh issue view 61 --repo jonbaldie/beanstalkd --json number,title,state' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh issue view 67 --repo jonbaldie/beanstalkd --json number,title,state' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh issue view 70 --repo jonbaldie/beanstalkd --json number,title,state,body' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh issue view 82 --repo jonbaldie/beanstalkd --json number,title,state' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh issue view 107 --repo jonbaldie/beanstalkd --json number,title,state' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc 'gh issue view 112 --repo jonbaldie/beanstalkd --json number,title,state' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc "python3 -B -c 'from pathlib import Path; d=Path(\"docs/exploratory-testing/evidence/2026-12-05/\"); print(\"\\n\".join(\"\\n\".join(f\"{p.name}:{i}: {s}\" for i,s in enumerate(p.read_text().splitlines(),1) if i>len(p.read_text().splitlines())-20) for p in d.glob(\"reviewer-fail*\"))'" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc "python3 -B -c 'from pathlib import Path; from re import findall; p=Path(\"docs/exploratory-testing/2026-12-05-beanstalkd-afk.md\"); links=findall(r\"\\]\\((["'^)]+)'"\\)\",p.read_text().splitlines()[51]); print([(f,(p.parent/f).is_file(),(p.parent/f).stat().st_size) for f in links])'" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 293ms:
+{"number":48,"state":"CLOSED","title":"beanstalkd hangs in bitbucket mode for malformed put commands with oversize body"}
+
+ succeeded in 324ms:
+{"mergeCommit":{"oid":"a803a2bcdaaed2bca8ebf5517152fcb0439a4614"},"number":115,"state":"MERGED"}
+
+ succeeded in 319ms:
+{"number":40,"state":"CLOSED","title":"beanstalkd hangs when command lines split \\r\\n across the 224-byte read buffer boundary"}
+
+ succeeded in 323ms:
+{"mergeCommit":{"oid":"8ed7a5787fed674aef22afced9e7775ac0486762"},"number":116,"state":"MERGED"}
+
+ succeeded in 321ms:
+{"mergeCommit":{"oid":"837276ab85c3682bd33d9d84f265d96a3af3d191"},"number":117,"state":"MERGED"}
+
+ succeeded in 338ms:
+{"number":41,"state":"CLOSED","title":"beanstalkd accepts pause-tube commands without space delimiter"}
+
+ succeeded in 333ms:
+{"number":36,"state":"CLOSED","title":"beanstalkd accepts malformed kick bounds and mutates the queue"}
+
+ succeeded in 329ms:
+{"number":66,"state":"CLOSED","title":"beanstalkd reverts job priority and release counters upon restart when released with delay 0"}
+
+ succeeded in 322ms:
+{"number":61,"state":"CLOSED","title":"beanstalkd reverts buried and delayed jobs reserved via reserve-job back to buried/delayed upon restart"}
+
+ succeeded in 354ms:
+{"number":42,"state":"CLOSED","title":"beanstalkd closes the connection for malformed quit prefixes"}
+
+ succeeded in 409ms:
+{"number":39,"state":"CLOSED","title":"beanstalkd accepts malformed reserve-with-timeout bounds and mutates the queue"}
+
+ succeeded in 359ms:
+{"body":"## Summary\n\nWith persistence enabled (`-b`), a job whose reservation timed out (TTR expired) reports `timeouts: 1` in `stats-job`, but after the daemon restarts on the same volume it reports `timeouts: 0` (and `reserves: 0`). Bury and kick counters on a control job survive the same restart, so only the TTR-expiry path loses its history.\n\nUser impact: workers often read `stats-job` → `timeouts` to detect poison jobs (e.g. bury a job that has timed out N times). After any restart that history is gone, so a job that keeps crashing workers gets retried with a clean record.\n\n## Starting conditions\n\n- Image `jonbaldie/beanstalkd:latest` built from `master` at `0fb5366` (`make build`).\n- `docker run -v <fresh-volume>:/data jonbaldie/beanstalkd:latest beanstalkd -p 11300 -b /data -f 0`\n\n## Replay steps\n\n1. `put 0 0 1 3` / `ttr` → `INSERTED 1`\n2. On a second connection: `reserve-job 1` → `RESERVED 1 3`; wait 2.5 s without deleting or releasing.\n3. `stats-job 1` → `state: ready`, `reserves: 1`, `timeouts: 1`.\n4. `docker stop` the container, recreate it on the same volume with the same command.\n5. `stats-job 1`.\n\nControl (same run): `put 0 0 60 3`, `reserve-job 2`, `bury 2 0`, `kick-job 2` → `reserves: 1`, `kicks: 1` both before and after the restart.\n\n## Expected\n\n`stats-job 1` after restart reports `timeouts: 1` (and `reserves: 1`), as the bury/kick/release counters do.\n\n## Actual\n\n`stats-job 1` after restart reports `timeouts: 0`, `reserves: 0`. Reproduced in 2 of 2 replays from fresh volumes.\n\n## Likely cause\n\nIn upstream `prot.c` `conn_timeout()`, the TTR-expiry path increments `j->r.timeout_ct` and then calls `enqueue_job(c->srv, remove_this_reserved_job(c, j), 0, 0)` with `update_store = 0`, so the updated record is never written to the WAL. On replay the job's last WAL record (from `put`) is loaded. This is the same class as #66 (delay-0 release not persisted).\n\n## Evidence\n\n`docs/exploratory-testing/evidence/2026-10-03-ttr-timeout-counter-restart.txt` (added by the 2026-10-03 exploratory pass), including the replay script.","number":70,"state":"CLOSED","title":"beanstalkd resets a job's timeouts counter to 0 upon restart after its TTR expired"}
+
+ succeeded in 331ms:
+{"number":82,"state":"CLOSED","title":"beanstalkd drops jobs of max-job-size-1 or max-job-size bytes on restart, plus every later job in the same binlog"}
+
+ succeeded in 400ms:
+{"number":67,"state":"CLOSED","title":"beanstalkd increments buried job buries counter on every daemon restart"}
+
+ succeeded in 434ms:
+{"number":76,"state":"CLOSED","title":"TTR-expired job intermittently stays reserved forever (conn_timeout off-by-one at deadline)"}
+
+ succeeded in 323ms:
+{"number":112,"state":"CLOSED","title":"WAL replay drops every later job in a binlog after one record that is oversized under a smaller restart -z"}
+
+ succeeded in 340ms:
+{"number":107,"state":"CLOSED","title":"WAL replay size-change check permits heap-buffer overflow for an existing job"}
+
+ exited 1 in 1968ms:
+python3: warning: confstr() failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using /tmp instead
+python3: error: couldn't create cache file '/tmp/xcrun_db-6cKFIvus' (errno=Operation not permitted)
+2026-12-05 02:07:05.374 xcodebuild[9388:3445705]  DVTFilePathFSEvents: Failed to start fs event stream.
+2026-12-05 02:07:05.583 xcodebuild[9388:3445704] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 "Input/output error". Using NSCachesDirectory instead.
+python3: warning: confstr() failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using /tmp instead
+python3: error: couldn't create cache file '/tmp/xcrun_db-ZNZyWtBz' (errno=Operation not permitted)
+2026-12-05 02:07:06.152 xcodebuild[9411:3445784]  DVTFilePathFSEvents: Failed to start fs event stream.
+2026-12-05 02:07:06.266 xcodebuild[9411:3445781] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 "Input/output error". Using NSCachesDirectory instead.
+  File "<string>", line 1
+    from pathlib import Path; d=Path("docs/exploratory-testing/evidence/2026-12-05/"); print("\n".join("\n".join(f"{p.name}:{i}: {s}" for i,s in enumerate(p.read_text().splitlines(),1) if i>len(p.read_text().splitlines())-20) for p in d.glob("reviewer-fail*"))
+                                                                                                                                                                                                                                                                    ^
+SyntaxError: unexpected EOF while parsing
+
+ succeeded in 1972ms:
+python3: warning: confstr() failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using /tmp instead
+python3: error: couldn't create cache file '/tmp/xcrun_db-m2AhS4Db' (errno=Operation not permitted)
+2026-12-05 02:07:05.374 xcodebuild[9389:3445706]  DVTFilePathFSEvents: Failed to start fs event stream.
+2026-12-05 02:07:05.583 xcodebuild[9389:3445703] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 "Input/output error". Using NSCachesDirectory instead.
+python3: warning: confstr() failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using /tmp instead
+python3: error: couldn't create cache file '/tmp/xcrun_db-S8FyKRIJ' (errno=Operation not permitted)
+2026-12-05 02:07:06.152 xcodebuild[9410:3445782]  DVTFilePathFSEvents: Failed to start fs event stream.
+2026-12-05 02:07:06.266 xcodebuild[9410:3445780] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 "Input/output error". Using NSCachesDirectory instead.
+[('evidence/2026-12-05/journeys.py', True, 23775), ('evidence/2026-12-05/transcript.txt', True, 42926), ('evidence/2026-12-05/replay_delayed.py', True, 5743), ('evidence/2026-12-05/replay_delayed.txt', True, 7988), ('evidence/2026-12-05/replay_pause_touch.py', True, 3350), ('evidence/2026-12-05/replay_pause_touch.txt', True, 2285), ('evidence/2026-12-05/cleanup.txt', True, 1187), ('evidence/2026-12-05/build.log', True, 1257), ('evidence/2026-12-05/reviewer-fail-2026-12-05.txt', True, 120785), ('evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt', True, 276956)]
+
+exec
+/bin/zsh -lc 'tail -n 25 docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+
+7. **FAIL — Cleanup evidence leaves one image tag unaccounted for.** Report lines 11 and 88–97 disclose the scratch directory, `/tmp` deviation, removal, and fresh-scratch rerun. `/tmp/review115.md` was absent and `git status --porcelain=v1 --untracked-files=all` returned no entries. The drivers have cleanup `finally` clauses, and the main transcript shows header-only listings (`journeys.py:432–434`, `replay_delayed.py:103–110`, `replay_pause_touch.py:61–66`, `transcript.txt:555–558`). However, `build.log:42` records a separate `et-20261205-retry:local` tag. `cleanup.txt:5` still prints `et-20261205-retry`; its final name checks at lines 13–14 cover only containers and volumes. The main driver removes its own `et-20261205-9b07b47d:local` tag (`transcript.txt:1`, `journeys.py:144`). No captured removal or final tag lookup substantiates report line 113 for the separate retry image. Live Docker state was **unverifiable from sandbox** because the OrbStack socket denied access. The outstanding gap is proof of removal.
+
+8. **PASS — Landing and CI.** `gh pr view` returned `MERGED` into `master` for #115 (`a803a2b`), #116 (`8ed7a57`), and #117 (`837276a`). `git rev-parse` returned `837276ab85c3682bd33d9d84f265d96a3af3d191` for HEAD, `master`, and `origin/master`. GitHub reported `completed/success` on that exact SHA. [Master CI run 47464980296](https://github.com/jonbaldie/beanstalkd/actions/runs/47464980296)
+
+VERDICT: FAIL
+tokens used
+44,509
+1. **PASS — Report and evidence.** `docs/exploratory-testing/README.md:6–8` indexes the report. `git ls-tree -r HEAD` confirmed all nine requested evidence files, including `build.log` and the prior reviewer’s FAIL. `build.log` is present but omitted from the report’s evidence links at line 52.
+
+2. **PASS — Journey 2 drained all seven jobs.** After the second restart, B3 successfully watched `main` and ignored `default` (`transcript.txt:316–332`). It drained IDs `7, 1, 3, 4, 5, 6, 2` exactly once each. All seven body hashes matched the original puts, every delete returned `DELETED`, and line 403 records `drained total=7 expected=7` (`transcript.txt:193–202,234–235,264–265,361–403`). The driver checks each body and records a candidate if the total differs from seven (`journeys.py:325,345–354`).
+
+3. **PASS — Attribution and driver faults.** Only C sent `kick-job 1` against B’s reserved job and received `NOT_FOUND`, as report line 46 now says (`transcript.txt:442–473`). Report lines 72–76 disclose all three driver faults and fixes. The priority fix uses targeted reserves (`journeys.py:271–276`). The old delayed replay recorded `EXPECTED_CRLF` at `8ed7a57`; the landed driver sends the correct 13-byte length (`replay_delayed.py:89`).
+
+4. **PASS — Candidate accounting.** Report lines 54–70 claim no confirmed bug and link plain-reserve persistence to #70, consistent with `2026-10-03-beanstalkd-afk.md:86–89`. The second replay actually received `RESERVED 2 13`, observed `reserved/reserves=1`, restarted, then observed `ready/reserves=0` (`replay_delayed.txt:83–101`). Two report statements are stale: line 67 says no further replay occurred, and line 76 says the driver asserts the transition. The driver asserts only `INSERTED` and prints the transition (`replay_delayed.py:89–101`).
+
+5. **PASS — Issue tracker.** `gh issue list --state all --search 'created:2026-12-05'` returned `[]`. GitHub returned all 14 issues cited at report lines 60–61 as `CLOSED`. I found no confirmed unfiled product bug in the evidence.
+
+6. **PASS — Limitations.** Report lines 78–84 explicitly cover crash and power loss, shared volumes, `SIGUSR1` drain mode, simultaneous reserve races, size limits, one-second timing resolution, and the single-host environment.
+
+7. **FAIL — Cleanup evidence leaves one image tag unaccounted for.** Report lines 11 and 88–97 disclose the scratch directory, `/tmp` deviation, removal, and fresh-scratch rerun. `/tmp/review115.md` was absent and `git status --porcelain=v1 --untracked-files=all` returned no entries. The drivers have cleanup `finally` clauses, and the main transcript shows header-only listings (`journeys.py:432–434`, `replay_delayed.py:103–110`, `replay_pause_touch.py:61–66`, `transcript.txt:555–558`). However, `build.log:42` records a separate `et-20261205-retry:local` tag. `cleanup.txt:5` still prints `et-20261205-retry`; its final name checks at lines 13–14 cover only containers and volumes. The main driver removes its own `et-20261205-9b07b47d:local` tag (`transcript.txt:1`, `journeys.py:144`). No captured removal or final tag lookup substantiates report line 113 for the separate retry image. Live Docker state was **unverifiable from sandbox** because the OrbStack socket denied access. The outstanding gap is proof of removal.
+
+8. **PASS — Landing and CI.** `gh pr view` returned `MERGED` into `master` for #115 (`a803a2b`), #116 (`8ed7a57`), and #117 (`837276a`). `git rev-parse` returned `837276ab85c3682bd33d9d84f265d96a3af3d191` for HEAD, `master`, and `origin/master`. GitHub reported `completed/success` on that exact SHA. [Master CI run 47464980296](https://github.com/jonbaldie/beanstalkd/actions/runs/47464980296)
+
+VERDICT: FAIL
+
+exec
+/bin/zsh -lc 'ls -ld /tmp/review115.md' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ exited 1 in 0ms:
+ls: /tmp/review115.md: No such file or directory
+
+exec
+/bin/zsh -lc "rg -n 'B3.*watch|B3.*ignore|WATCHING|drained |\\[B3\\] < DELETED|retry|et-delay|RESTART' docs/exploratory-testing/evidence/2026-12-05/transcript.txt | tail -n 45" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+118:[B-worker] < 'WATCHING 2'
+121:[B-worker] < 'WATCHING 1'
+150:[B-worker] < 'WATCHING 2'
+153:[B-worker] < 'WATCHING 1'
+157:ignore last tube beta reply='NOT_IGNORED' (observe; protocol expects WATCHING 1? or error)
+204:[B] < 'WATCHING 2'
+207:[B] < 'WATCHING 1'
+287:[B2] < 'WATCHING 2'
+290:[B2] < 'WATCHING 1'
+327:[B3] > 'watch main'
+328:[B3] < 'WATCHING 2'
+330:[B3] > 'ignore default'
+331:[B3] < 'WATCHING 1'
+363:drained 7 body=b'reserved-body'
+369:drained 1 body=b'ready-body'
+375:drained 3 body=b'released-body'
+381:drained 4 body=b'buried-body'
+387:drained 5 body=b'ttr-body'
+393:drained 6 body=b'kicked-body'
+399:drained 2 body=b'delayed-body'
+403:drained total=7 expected=7
+425:[B-other] < 'WATCHING 2'
+428:[B-other] < 'WATCHING 1'
+431:[C-third] < 'WATCHING 2'
+434:[C-third] < 'WATCHING 1'
+437:[A-owner] < 'WATCHING 2'
+440:[A-owner] < 'WATCHING 1'
+496:[D-recovery] < 'WATCHING 2'
+499:[D-recovery] < 'WATCHING 1'
+
+exec
+/bin/zsh -lc 'git show --stat --oneline 866cd9f' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+866cd9f docs(explore): fix round-2 cleanup evidence and stale wording
+ .../2026-12-05-beanstalkd-afk.md                   |    8 +-
+ .../evidence/2026-12-05/cleanup.txt                |   36 +-
+ .../evidence/2026-12-05/replay_delayed.py          |    3 +
+ .../evidence/2026-12-05/replay_delayed.txt         |   61 +-
+ .../2026-12-05/reviewer-fail-2026-12-05-round2.txt | 3572 ++++++++++++++++++++
+ 5 files changed, 3634 insertions(+), 46 deletions(-)
+
+exec
+/bin/zsh -lc "rg -n 'before|after|assert|PASS|prefix|FIX|CLEANUP' docs/exploratory-testing/evidence/2026-12-05/replay_delayed.{txt,py} | cut -c1-330" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+exec
+/bin/zsh -lc "rg -n '2026-12-05|two|three|driver' docs/exploratory-testing/README.md" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:3:PREFIX="et-delay-"+uuid.uuid4().hex[:8]
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:4:IMAGE=PREFIX+":local"
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:22:            n=int(parts[-1]); body=s.f.read(n); assert s.f.read(2)==b"\r\n"
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:37:    name=PREFIX+"-d"
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:39:    docker("volume","create","--label","exploration="+PREFIX,vol)
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:40:    docker("run","-d","--name",name,"--label","exploration="+PREFIX,"-p","127.0.0.1::11300","-v",vol+":/data",IMAGE,"beanstalkd","-b","/data","-f","0")
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:50:    print(f"PREFIX {PREFIX} IMAGE {IMAGE}")
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:64:    print(f"BEFORE restart (after 2s) state={s1['state']} delay={s1['delay']} time-left={s1['time-left']} age={s1['age']} EXPECT time-left ~8")
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:65:    # restart without closing b? close a, keep b open across restart like before
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:84:        print("CANDIDATE delayed job never became ready within 12s after restart")
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:90:    assert put_ok.startswith("INSERTED"), put_ok
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:94:    sj=a.stats_job(jr); print(f"jr before restart reserved reserves={sj.get('reserves')} state={sj.get('state')}")
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:101:    assert sj.get("reserves")=="1" and sj.get("state")=="reserved", sj
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:102:    assert sj2.get("reserves")=="0" and sj2.get("state")=="ready", sj2
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:103:    print("jr transition asserted: reserved/reserves=1 -> ready/reserves=0")
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:110:    print("CLEANUP done",flush=True)
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:112:    p=subprocess.run(["docker","container","ls","-a","--filter",f"label=exploration={PREFIX}"],capture_output=True,text=True); print(p.stdout)
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py:113:    p=subprocess.run(["docker","volume","ls","--filter",f"label=exploration={PREFIX}"],capture_output=True,text=True); print(p.stdout)
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:1:PREFIX et-delay-539b59ba IMAGE et-delay-539b59ba:local
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:29:BEFORE restart (after 2s) state=delayed delay=10 time-left=7 age=2 EXPECT time-left ~8
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:85:jr before restart reserved reserves=1 state=reserved
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:97:jr transition asserted: reserved/reserves=1 -> ready/reserves=0
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:99:CLEANUP done
+
+ succeeded in 0ms:
+6:- [2026-12-05 AFK pass](2026-12-05-beanstalkd-afk.md) —
+7:  tube inspection, counter persistence across two restarts, and worker
+
+exec
+/bin/zsh -lc "rg -n 'plain reserve|reserve is never persisted|product decision|plain-reserve' docs/exploratory-testing/2026-10-03*" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+88:  other transition is logged is a product decision. It is noted in #70 and
+
+exec
+/bin/zsh -lc 'gh pr view 118 --repo jonbaldie/beanstalkd --json body,comments' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 283ms:
+{"body":"Addresses Codex round-2 FAIL: final post-removal image lookup captured in cleanup.txt (retry tag), candidate-outcome wording corrected, driver assert added+rerun for reserved-counter transition, build.log linked, round-2 FAIL log preserved. Docs-only + driver assert re-run; no journey result changed.","comments":[]}
+
+exec
+/bin/zsh -lc "rg -n 'DELETED|drain|INSERTED|sha256=' docs/exploratory-testing/evidence/2026-12-05/transcript.txt | rg '"'^(19[3-9]|20[0-2]|23[45]|26[45]|3(6[1-9]|[789]'"\\d)|40[0-3]):'" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+194:[A] < 'INSERTED 1'
+196:[A] < 'INSERTED 2'
+198:[A] < 'INSERTED 3'
+200:[A] < 'INSERTED 4'
+202:[A] < 'INSERTED 5'
+235:[A] < 'INSERTED 6'
+265:[A] < 'INSERTED 7'
+362:[B3] < RESERVED 7 13 sha256=8f90f57d6aa2 len=13 body=b'reserved-body'
+363:drained 7 body=b'reserved-body'
+365:[B3] < 'DELETED'
+368:[B3] < RESERVED 1 10 sha256=6d5cfd33736f len=10 body=b'ready-body'
+369:drained 1 body=b'ready-body'
+371:[B3] < 'DELETED'
+374:[B3] < RESERVED 3 13 sha256=1b462c8318d5 len=13 body=b'released-body'
+375:drained 3 body=b'released-body'
+377:[B3] < 'DELETED'
+380:[B3] < RESERVED 4 11 sha256=cd62f558535c len=11 body=b'buried-body'
+381:drained 4 body=b'buried-body'
+383:[B3] < 'DELETED'
+386:[B3] < RESERVED 5 8 sha256=c45f25e5f38a len=8 body=b'ttr-body'
+387:drained 5 body=b'ttr-body'
+389:[B3] < 'DELETED'
+392:[B3] < RESERVED 6 11 sha256=60f7cac50383 len=11 body=b'kicked-body'
+393:drained 6 body=b'kicked-body'
+395:[B3] < 'DELETED'
+398:[B3] < RESERVED 2 12 sha256=1bbf4ce11ae1 len=12 body=b'delayed-body'
+399:drained 2 body=b'delayed-body'
+401:[B3] < 'DELETED'
+403:drained total=7 expected=7
+
+exec
+/bin/zsh -lc 'git --no-optional-locks status --porcelain=v1 --untracked-files=all' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+exec
+/bin/zsh -lc 'git ls-tree -r --name-only HEAD -- docs/exploratory-testing/evidence/2026-12-05' in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+docs/exploratory-testing/evidence/2026-12-05/build.log
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt
+docs/exploratory-testing/evidence/2026-12-05/journeys.py
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.py
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt
+docs/exploratory-testing/evidence/2026-12-05/replay_pause_touch.py
+docs/exploratory-testing/evidence/2026-12-05/replay_pause_touch.txt
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05.txt
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt
+
+exec
+/bin/zsh -lc "rg -n 'et-20261205-retry:local|inspect exit' docs/exploratory-testing -g '"'!reviewer-fail*'"'" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+docs/exploratory-testing/evidence/2026-12-05/build.log:42:#12 naming to docker.io/library/et-20261205-retry:local done
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:2:-- build tag recorded in build.log: et-20261205-retry:local --
+docs/exploratory-testing/evidence/2026-12-05/cleanup.txt:23:inspect exit=0 (nonzero=tag absent, as expected)
+docs/exploratory-testing/2026-12-05-beanstalkd-afk.md:101:All drivers removed their containers, volumes and images in `finally` and verified absence by label (`docker container ls -a --filter label=exploration=<prefix>` and the volume/image equivalents returned empty). Docker build cache was left in place as shared state. The rerun captured this explicitly in [cleanup.txt](evidence/2026-12-05/cleanup.txt) (label-filtered container/volume/image listings empty, a final post-removal tag lookup empty for the `et-20261205-retry:local` tag recorded in `build.log`, plus a grep over all container/volume/image names empty). The independent reviewer could not verify the Docker state because its sandbox denied the OrbStack socket; the parent session with socket access captured the empty listings. See appended effect checks below.
+
+exec
+/bin/zsh -lc "rg -n 'stats-job 2 (before|after|snap)|stats-job 2 .*state|\\[B3\\].*DELETED|drained total|"'^PREFIX|et-20261205.*:local|delayed.*ready|AFTER restart|BECAME'"' docs/exploratory-testing/evidence/2026-12-05/transcript.txt docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt | cut -c1-380" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:1:PREFIX et-delay-539b59ba IMAGE et-delay-539b59ba:local
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:40:AFTER restart1 state=delayed delay=10 time-left=7 age=2 EXPECT delayed time-left ~8 (not 10, not 0)
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:44:AFTER restart1+2s state=delayed time-left=5 age=4
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:84:[A2] stats-job 2 {'id': '2', 'tube': '"main"', 'state': 'reserved', 'pri': '5', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '29', 'file': '2', 'reserves': '1', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:95:[A3] stats-job 2 {'id': '2', 'tube': '"main"', 'state': 'ready', 'pri': '5', 'age': '0', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '2', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt:96:jr AFTER restart reserves=0 state=ready timeouts=0 EXPECT known: reserves 0 per #70 note
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:1:PREFIX=et-20261205-9b07b47d IMAGE=et-20261205-9b07b47d:local
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:4:$ docker image inspect --format {{.Config.User}} {{json .Config.ExposedPorts}} et-20261205-9b07b47d:local exit= 0
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:6:$ docker run --rm et-20261205-9b07b47d:local beanstalkd -h exit= 0
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:25:$ docker run -d --name et-20261205-9b07b47d-j1 --label exploration=et-20261205-9b07b47d -p 127.0.0.1::11300 et-20261205-9b07b47d:local beanstalkd exit= 0
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:34:[A-producer] < OK 987 sha256=6c9e8026a693 len=987 body=b'---\ncurrent-jobs-urgent: 0\ncurrent-jobs-ready: 0\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 0\ncmd-peek: 0\ncmd-peek-ready: 0\ncmd-peek-delayed: 0\ncmd-peek-buried: 0\ncmd-reserve: 0\ncmd-reserve-with-timeout: 0\ncmd
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:35:[A-producer] stats initial {'current-jobs-urgent': '0', 'current-jobs-ready': '0', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '0', 'cmd-peek': '0', 'cmd-peek-ready': '0', 'cmd-peek-delayed': '0', 'cmd-peek-buried': '0', 'cmd-reserve': '0', 'cmd-reserve-with-time
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:107:[A-producer] < OK 987 sha256=58805f2bc16b len=987 body=b'---\ncurrent-jobs-urgent: 4\ncurrent-jobs-ready: 4\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 4\ncmd-peek: 0\ncmd-peek-ready: 2\ncmd-peek-delayed: 2\ncmd-peek-buried: 2\ncmd-reserve: 0\ncmd-reserve-with-timeout: 0\ncm
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:108:[A-producer] stats after puts {'current-jobs-urgent': '4', 'current-jobs-ready': '4', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '4', 'cmd-peek': '0', 'cmd-peek-ready': '2', 'cmd-peek-delayed': '2', 'cmd-peek-buried': '2', 'cmd-reserve': '0', 'cmd-reserve-with-
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:174:[A-producer] < OK 988 sha256=d2b397ff98f9 len=988 body=b'---\ncurrent-jobs-urgent: 0\ncurrent-jobs-ready: 0\ncurrent-jobs-reserved: 0\ncurrent-jobs-delayed: 0\ncurrent-jobs-buried: 0\ncmd-put: 4\ncmd-peek: 1\ncmd-peek-ready: 3\ncmd-peek-delayed: 2\ncmd-peek-buried: 2\ncmd-reserve: 0\ncmd-reserve-with-timeout: 4\ncm
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:175:[A-producer] stats end J1 {'current-jobs-urgent': '0', 'current-jobs-ready': '0', 'current-jobs-reserved': '0', 'current-jobs-delayed': '0', 'current-jobs-buried': '0', 'cmd-put': '4', 'cmd-peek': '1', 'cmd-peek-ready': '3', 'cmd-peek-delayed': '2', 'cmd-peek-buried': '2', 'cmd-reserve': '0', 'cmd-reserve-with-time
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:182:$ docker run -d --name et-20261205-9b07b47d-j2 --label exploration=et-20261205-9b07b47d -p 127.0.0.1::11300 -v et-20261205-9b07b47d-j2-data:/data et-20261205-9b07b47d:local beanstalkd -b /data -f 0 exit= 0
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:250:[A] stats-job 2 before restart jd {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '1', 'delay': '3', 'ttr': '30', 'time-left': '1', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:263:SNAP before {1: {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '1', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 2: {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '1', 'delay': '3
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:297:[A2] stats-job 2 after restart1 {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:313:SNAP after1 {1: {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 2: {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:338:[A3] stats-job 2 after restart2 {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '0', 'timeouts': '0', 'releases': '0', 'buries': '0', 'kicks': '0'}
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:354:SNAP after2 {1: {'id': '1', 'tube': '"main"', 'state': 'ready', 'pri': '7', 'age': '2', 'delay': '0', 'ttr': '30', 'time-left': '0', 'file': '1', 'reserves': '1', 'timeouts': '0', 'releases': '1', 'buries': '0', 'kicks': '0'}, 2: {'id': '2', 'tube': '"main"', 'state': 'delayed', 'pri': '20', 'age': '2', 'delay': '3
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:365:[B3] < 'DELETED'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:371:[B3] < 'DELETED'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:377:[B3] < 'DELETED'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:383:[B3] < 'DELETED'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:389:[B3] < 'DELETED'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:395:[B3] < 'DELETED'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:401:[B3] < 'DELETED'
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:403:drained total=7 expected=7
+docs/exploratory-testing/evidence/2026-12-05/transcript.txt:408:$ docker run -d --name et-20261205-9b07b47d-j3 --label exploration=et-20261205-9b07b47d -p 127.0.0.1::11300 et-20261205-9b07b47d:local beanstalkd exit= 0
+
+exec
+/bin/zsh -lc "rg -n '"'^VERDICT: FAIL$'"' docs/exploratory-testing/evidence/2026-12-05/reviewer-fail*" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05.txt:1647:VERDICT: FAIL
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05.txt:1666:VERDICT: FAIL
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt:3553:VERDICT: FAIL
+docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt:3572:VERDICT: FAIL
+
+exec
+/bin/zsh -lc "rg -n '10 s|EXPECTED|PAUSED|TOUCHED|TIMED_OUT|PASS|CLEANUP' docs/exploratory-testing/evidence/2026-12-05/replay_pause_touch.txt" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+18:[A] < b'PAUSED'
+19:reserve while paused expect TIMED_OUT
+21:[B] < b'TIMED_OUT'
+22:('TIMED_OUT', None)
+28:[A] < b'PAUSED'
+34:[B] < b'TOUCHED'
+35:('TOUCHED', None)
+47:PASS pause+touch
+49:CLEANUP done
+
+exec
+/bin/zsh -lc "rg -n 'stdin|time-left|reserve.*persist|noted in #70' docs/exploratory-testing/2026-10-03-beanstalkd-afk.md | tail -n 8" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+33:  resets `time-left`. A `reserve-with-timeout` in the safety margin returns
+46:- `put 5 10 30` showed `time-left: 6` after 3 s. After a ~3 s restart window it
+47:  showed `time-left: 4`, then became ready and was reserved. As expected.
+88:  other transition is logged is a product decision. It is noted in #70 and
+
+exec
+/bin/zsh -lc "git show 8ed7a57:docs/exploratory-testing/evidence/2026-12-05/replay_delayed.txt | rg -n 'EXPECTED_CRLF'" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+77:[A2] < b'EXPECTED_CRLF'
+78:('EXPECTED_CRLF', None)
+
+exec
+/bin/zsh -lc "rg -n 'Docker|docker' docs/exploratory-testing/evidence/2026-12-05/reviewer-fail-2026-12-05-round2.txt | rg 'permission denied|denied access' | tail -n 2 | cut -c1-300" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+3549:7. **FAIL — Cleanup evidence leaves one image tag unaccounted for.** Report lines 11 and 88–97 disclose the scratch directory, `/tmp` deviation, removal, and fresh-scratch rerun. `/tmp/review115.md` was absent and `git status --porcelain=v1 --untracked-files=all` returned no entries. The driver
+3568:7. **FAIL — Cleanup evidence leaves one image tag unaccounted for.** Report lines 11 and 88–97 disclose the scratch directory, `/tmp` deviation, removal, and fresh-scratch rerun. `/tmp/review115.md` was absent and `git status --porcelain=v1 --untracked-files=all` returned no entries. The driver
+
+exec
+/bin/zsh -lc "git show 8ed7a57:docs/exploratory-testing/evidence/2026-12-05/transcript.txt | rg -n 'drain TIMED_OUT|PASS JOURNEY 2'" in /Users/jonathanbaldie/Code-2/github.com/jonbaldie/beanstalkd
+ succeeded in 0ms:
+357:drain TIMED_OUT
+360:PASS JOURNEY 2
+
+codex
+1. **PASS — Report, index, and evidence.** `docs/exploratory-testing/README.md:6` links the report. All 10 links on report line 52 resolve to nonempty files tracked at HEAD, including `build.log` and both prior reviewer logs.
+
+2. **PASS — Journey 2 drained 7/7.** After the second restart, B3 watched `main` and ignored `default` (`transcript.txt:327–332`). It drained IDs `7, 1, 3, 4, 5, 6, 2`, each with its expected body and a `DELETED` reply, then logged `drained total=7 expected=7` (`transcript.txt:361–403`). The driver checks bodies by job ID, expects each deletion, and flags a count other than seven (`journeys.py:325,345–354`).
+
+3. **PASS — Attribution, driver faults, and candidates.** Only C sent `kick-job` against B’s reserved job (`transcript.txt:445–471`), matching report line 46. Report lines 72–76 disclose all three driver faults. The candidate table links the reserve-counter case to #70 and credits the dedicated replay. The driver now asserts both `reserved/1` and `ready/0`, and the rerun reached the confirmation line (`replay_delayed.py:101–103`, `replay_delayed.txt:85–97`). Report line 75’s “Journey 2 instead” wording is accurate only for the original failed attempt.
+
+4. **PASS — Product bugs and issues.** Report lines 54–70 claim no confirmed bug and account for the candidates. The transcript ends with `CANDIDATES total=0` at line 543. `gh issue list --state all --search 'created:2026-12-05'` returned `[]`, and `gh issue view` returned `CLOSED` for all 14 cited issues. I found no confirmed unfiled product bug in the evidence.
+
+5. **PASS — Coverage limits.** Report lines 78–84 explicitly identify crash and power-loss recovery, shared-volume locking, drain mode, simultaneous reserves, size and network coverage, single-host testing, timing resolution, and lack of sanitizer instrumentation.
+
+6. **FAIL — Retry-tag cleanup remains unproven.** Report lines 11 and 88–97 disclose the scratch rule, `/tmp` deviation, removal, and fresh-scratch rerun. `/tmp/review115.md` was absent, and `git status --porcelain=v1 --untracked-files=all` was empty. `cleanup.txt:14–30` includes final container, volume, and image listings. But for `et-20261205-retry:local`, recorded at `build.log:42`, the direct lookup prints `[]` followed by `inspect exit=0 (nonzero=tag absent, as expected)` (`cleanup.txt:21–23`). That status contradicts the capture’s own absence criterion. The empty image-name grep at line 13 precedes the final section. Live Docker state was unverifiable from sandbox. The evidence does not establish whether the tag survived.
+
+7. **PASS — Landing and exact-HEAD CI.** GitHub returned `MERGED` for #115 (`a803a2b`), #116 (`8ed7a57`), #117 (`837276a`), and #118 (`35adc22`). Local `master` and `origin/master` both resolved to `35adc221b087afd3fa3070045fa37e65b3635451`. GitHub reported `completed/success` for that exact SHA. [CI run 47465346337](https://github.com/jonbaldie/beanstalkd/actions/runs/47465346337)
+
+VERDICT: FAIL
+tokens used
+45,012
+1. **PASS — Report, index, and evidence.** `docs/exploratory-testing/README.md:6` links the report. All 10 links on report line 52 resolve to nonempty files tracked at HEAD, including `build.log` and both prior reviewer logs.
+
+2. **PASS — Journey 2 drained 7/7.** After the second restart, B3 watched `main` and ignored `default` (`transcript.txt:327–332`). It drained IDs `7, 1, 3, 4, 5, 6, 2`, each with its expected body and a `DELETED` reply, then logged `drained total=7 expected=7` (`transcript.txt:361–403`). The driver checks bodies by job ID, expects each deletion, and flags a count other than seven (`journeys.py:325,345–354`).
+
+3. **PASS — Attribution, driver faults, and candidates.** Only C sent `kick-job` against B’s reserved job (`transcript.txt:445–471`), matching report line 46. Report lines 72–76 disclose all three driver faults. The candidate table links the reserve-counter case to #70 and credits the dedicated replay. The driver now asserts both `reserved/1` and `ready/0`, and the rerun reached the confirmation line (`replay_delayed.py:101–103`, `replay_delayed.txt:85–97`). Report line 75’s “Journey 2 instead” wording is accurate only for the original failed attempt.
+
+4. **PASS — Product bugs and issues.** Report lines 54–70 claim no confirmed bug and account for the candidates. The transcript ends with `CANDIDATES total=0` at line 543. `gh issue list --state all --search 'created:2026-12-05'` returned `[]`, and `gh issue view` returned `CLOSED` for all 14 cited issues. I found no confirmed unfiled product bug in the evidence.
+
+5. **PASS — Coverage limits.** Report lines 78–84 explicitly identify crash and power-loss recovery, shared-volume locking, drain mode, simultaneous reserves, size and network coverage, single-host testing, timing resolution, and lack of sanitizer instrumentation.
+
+6. **FAIL — Retry-tag cleanup remains unproven.** Report lines 11 and 88–97 disclose the scratch rule, `/tmp` deviation, removal, and fresh-scratch rerun. `/tmp/review115.md` was absent, and `git status --porcelain=v1 --untracked-files=all` was empty. `cleanup.txt:14–30` includes final container, volume, and image listings. But for `et-20261205-retry:local`, recorded at `build.log:42`, the direct lookup prints `[]` followed by `inspect exit=0 (nonzero=tag absent, as expected)` (`cleanup.txt:21–23`). That status contradicts the capture’s own absence criterion. The empty image-name grep at line 13 precedes the final section. Live Docker state was unverifiable from sandbox. The evidence does not establish whether the tag survived.
+
+7. **PASS — Landing and exact-HEAD CI.** GitHub returned `MERGED` for #115 (`a803a2b`), #116 (`8ed7a57`), #117 (`837276a`), and #118 (`35adc22`). Local `master` and `origin/master` both resolved to `35adc221b087afd3fa3070045fa37e65b3635451`. GitHub reported `completed/success` for that exact SHA. [CI run 47465346337](https://github.com/jonbaldie/beanstalkd/actions/runs/47465346337)
+
+VERDICT: FAIL
