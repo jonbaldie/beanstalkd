@@ -1,26 +1,31 @@
 == cleanup verification 2026-12-05 retry ==
 -- build tag recorded in build.log: et-20261205-retry:local --
--- fixed-journeys prefix et-20261205-retry (pre-removal snapshot) --
+-- label-filtered listings (prefix et-20261205-retry) --
 containers:
 volumes:
 images:
+(all empty above)
 -- replay prefixes present in transcripts --
 /Users/jonathanbaldie/.fleet/events/scratch/a7f027ed1f38d05662eb869808e88835a5a113361cd883e65616f06101898a76/et.B2p2UJ/replay_delayed.txt:et-delay-539b59ba
 /Users/jonathanbaldie/.fleet/events/scratch/a7f027ed1f38d05662eb869808e88835a5a113361cd883e65616f06101898a76/et.B2p2UJ/replay_pause_touch.txt:et-pause-25e5f947
--- name grep (all containers/volumes) --
+-- name greps (containers/volumes/images) --
 no matching containers (grep empty)
 no matching volumes (grep empty)
 no matching images (grep empty)
-== FINAL post-removal state (round-2 fix capture, tag removal verified) ==
+== FINAL post-removal state (round-3 fix capture, no pipes for status) ==
 containers (label filter):
 (end)
 volumes (label filter):
 (end)
 images (label filter):
 (end)
-direct tag lookup:
+image name grep (final):
+no matching images (grep empty)
+direct tag lookup (exit code is docker's, no pipe):
 []
-inspect exit=0 (nonzero=tag absent, as expected)
+Error response from daemon: No such image: et-20261205-retry:local
+docker image inspect exit=1
+CONCLUSION: tag et-20261205-retry:local is absent (inspect nonzero) — removal verified.
 replay prefixes (label filters):
 prefix et-delay-539b59ba containers:
 prefix et-delay-539b59ba volumes:
@@ -28,3 +33,4 @@ prefix et-delay-539b59ba images:
 prefix et-pause-25e5f947 containers:
 prefix et-pause-25e5f947 volumes:
 prefix et-pause-25e5f947 images:
+(end of replay prefix listings; empty = clean)
