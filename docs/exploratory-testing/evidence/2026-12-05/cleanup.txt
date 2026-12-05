@@ -1,0 +1,14 @@
+== cleanup verification 2026-12-05 retry ==
+-- fixed-journeys prefix et-20261205-retry --
+containers exit=0
+volumes exit=0
+et-20261205-retry
+images exit=0
+-- replay prefixes present in transcripts --
+replay_delayed.txt:et-delay-47eae92b
+replay_pause_touch.txt:et-pause-25e5f947
+== journeys docker filters ==
+== replay_delayed docker filters ==
+== replay_pause_touch docker filters ==
+no matching containers (grep empty)
+no matching volumes (grep empty)
